@@ -8,9 +8,9 @@ Links to local reports and evidence files are shown as local references. Their p
 
 | Issue | Section | Reason | Count |
 | --- | --- | --- | --- |
-| ROADMAP | 44-item status matrix | Local path removed | 1 |
-| ROADMAP | 44-item status matrix | Operational record detail | 5 |
-| ROADMAP | 44-item status matrix | Protected evaluation detail | 1 |
+| ROADMAP | 44-item status matrix (counts describe the pre-0.6 table at main 0799221; the 0.6 rewrite carries none of that text) | Local path removed | 1 |
+| ROADMAP | 44-item status matrix (counts describe the pre-0.6 table at main 0799221; the 0.6 rewrite carries none of that text) | Operational record detail | 5 |
+| ROADMAP | 44-item status matrix (counts describe the pre-0.6 table at main 0799221; the 0.6 rewrite carries none of that text) | Protected evaluation detail | 1 |
 | 0.4 | Acceptance criteria | Operational record detail | 1 |
 | 0.4 | Baseline and evidence | Operational record detail | 2 |
 | 0.7 | Ticket metadata | Operational record detail | 1 |
