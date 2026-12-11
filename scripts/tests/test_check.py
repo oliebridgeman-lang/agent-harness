@@ -360,6 +360,7 @@ class CheckTests(unittest.TestCase):
         cases = {
             "macOS": "Logs in /Users/jdoe/work/logs.\n",
             "Linux": "cd /home/jdoe/project\n",
+            "Linux personal name": "cd /home/alice/project\n",
             "Windows single backslash": "C:\\Users\\jdoe\\agent-logs\n",
             "Windows doubled backslash": "{\"path\": \"C:\\\\Users\\\\jdoe\\\\agent-logs\"}\n",
             "Windows forward slash": "c:/Users/jdoe/agent-logs\n",
@@ -391,6 +392,13 @@ class CheckTests(unittest.TestCase):
             "~/agent-logs, $HOME/logs, https://example.invalid/home/jdoe-project/ and /usr/home/x/",
             "")))
         self.assert_passes()
+
+    def test_system_homes_pass(self):
+        self.add_skill()
+        for home in ("/home/linuxbrew/.linuxbrew/bin/brew", "/home/node/app", "/home/ubuntu/work", "/home/coder/project"):
+            with self.subTest(home):
+                self.write_skill_file("references/notes.md", f"# Notes\nInstalled under {home}\n")
+                self.assert_passes()
 
     def test_credential_shapes_fail_and_are_masked(self):
         self.add_skill()
