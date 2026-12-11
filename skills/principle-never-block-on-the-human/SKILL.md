@@ -1,7 +1,6 @@
 ---
 name: principle-never-block-on-the-human
 description: "Apply when tempted to ask 'should I do X?' on authorized reversible work. Proceed, present the result, and let the human course-correct; follow existing authorization and host confirmation requirements."
-disable-model-invocation: true
 ---
 
 # Never Block on the Human
