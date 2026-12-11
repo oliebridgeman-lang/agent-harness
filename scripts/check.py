@@ -27,6 +27,7 @@ REFERENCE_DEFINITION = re.compile(r" {0,3}\[[^\]^][^\]]*\]:\s*(?:<([^<>]*)>|(\S+
 DESCRIPTION_LIMIT = 1024
 PLACEHOLDER_USERS = {"user", "username", "you", "yourname", "your-name", "name", "example", "me", "shared", "public", "default"}
 CI_USERS = {"runner", "runneradmin", "circleci", "vsts", "jenkins", "travis", "vscode", "codespace", "gitpod"}
+SYSTEM_HOMES = {"linuxbrew", "node", "ubuntu", "coder"}  # well-known non-personal homes of package managers and base images
 HOME_PATH = re.compile(
     r"(?<![\w.\\-])(?:(?:(?<=file://)|(?<!/))(?:/Users/|/home/)"
     r"|(?:(?<=file:///)|(?<!/))[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/))([A-Za-z0-9._-]+)(?![A-Za-z0-9._-])")
@@ -156,7 +157,7 @@ def check_content(root, skill):
         for number, line in enumerate(text.split("\n"), 1):
             for match in HOME_PATH.finditer(line):
                 user = match[1].lower().rstrip(".")
-                if user and user not in PLACEHOLDER_USERS | CI_USERS:
+                if user and user not in PLACEHOLDER_USERS | CI_USERS | SYSTEM_HOMES:
                     errors.append(
                         f"{where}:{number}: [home-path] names a user home directory ({match[0]}). "
                         "Use a repository-relative path or a placeholder such as /Users/<you>/")
