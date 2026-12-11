@@ -238,7 +238,7 @@ class CheckTests(unittest.TestCase):
         result = self.run_check()
         self.assertNotEqual(result.returncode, 0)
         for text in ("**not** is not an owned skill", "Make it an owned skill", "EXTERNAL_SKILLS",
-                     "docs/installation.md", "single asterisks or plain text"):
+                     "docs/installation.md", "single asterisks, capitalisation or plain text"):
             self.assertIn(text, result.stderr)
 
     def test_capitalised_and_single_asterisk_emphasis_pass(self):
@@ -261,6 +261,18 @@ class CheckTests(unittest.TestCase):
     def test_typo_inside_a_python_fence_is_ignored(self):
         self.add_harness(playbook="```python\nprint('**swarmm**')\n```\n")
         self.assert_passes()
+
+    def test_inline_backtick_span_at_line_start_does_not_open_a_fence(self):
+        self.add_harness(playbook="```make test``` runs first.\nUse **nonexistent-skill** later.\n")
+        self.assert_fails("skills/harness/playbooks/bug-fix.md:4: **nonexistent-skill**")
+
+    def test_four_space_indented_fence_is_prose(self):
+        self.add_harness(playbook="    ```\nUse **nonexistent-skill** later.\n")
+        self.assert_fails("skills/harness/playbooks/bug-fix.md:4: **nonexistent-skill**")
+
+    def test_line_numbers_ignore_unicode_line_separators(self):
+        self.add_harness(playbook="A\u2028B\x0cC\nUse **nonexistent-skill** later.\n")
+        self.assert_fails("skills/harness/playbooks/bug-fix.md:4: **nonexistent-skill**")
 
     def test_bold_names_outside_the_harness_package_are_not_checked(self):
         skill = self.add_skill()

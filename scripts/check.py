@@ -18,7 +18,7 @@ BOOLEAN_FIELDS = {"disable-model-invocation", "mode"}
 STRING_FIELDS = {"argument-hint", "icon", "color", "reminder"}
 # Skills Harness routes to that this repository does not own; docs/installation.md must document each.
 EXTERNAL_SKILLS = ("tdd",)
-FENCE = re.compile(r"\s{0,3}(`{3,}|~{3,})\s*([^\s`]*)")
+FENCE = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})\s*([^\s`]*)")
 INLINE_CODE = re.compile(r"(`+).+?\1")
 BOLD_TOKEN = re.compile(r"\*\*([a-z][a-z0-9-]+)\*\*")
 LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")
@@ -49,7 +49,7 @@ def markdown_tokens(text):
     (prose templates) still yield bold tokens, not links. kind is "bold" or "link".
     """
     fence = prose = None
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         marker = FENCE.match(line)
         if fence:
             if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) \
@@ -86,7 +86,7 @@ def check_routing(root, owned):
                 errors.append(
                     f"{path.relative_to(root).as_posix()}:{line}: **{value}** is not an owned skill. "
                     "Make it an owned skill, add it to EXTERNAL_SKILLS in scripts/check.py and document it "
-                    "in docs/installation.md, or change the emphasis (single asterisks or plain text)")
+                    "in docs/installation.md, or change the emphasis (single asterisks, capitalisation or plain text)")
     try:
         guide = (root / "docs" / "installation.md").read_text(encoding="utf-8")
     except (OSError, UnicodeError):
