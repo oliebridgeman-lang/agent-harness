@@ -26,14 +26,16 @@ LINK_TARGET = re.compile(r"\]\(\s*(?:<([^<>]*)>|((?:[^()\s]|\([^()\s]*\))+))" + 
 REFERENCE_DEFINITION = re.compile(r" {0,3}\[[^\]^][^\]]*\]:\s*(?:<([^<>]*)>|(\S+))")
 DESCRIPTION_LIMIT = 1024
 PLACEHOLDER_USERS = {"user", "username", "you", "yourname", "your-name", "name", "example", "me", "shared", "public", "default"}
-CI_USERS = {"runner", "circleci", "vsts", "jenkins", "travis"}
+CI_USERS = {"runner", "runneradmin", "circleci", "vsts", "jenkins", "travis", "vscode", "codespace", "gitpod"}
 HOME_PATH = re.compile(
-    r"(?<![\w./\\-])(?:/Users/|/home/|[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/))([A-Za-z0-9._-]+)(?:/|\\)")
+    r"(?<![\w.\\-])(?:(?:(?<=file://)|(?<!/))(?:/Users/|/home/)"
+    r"|(?:(?<=file:///)|(?<!/))[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/))([A-Za-z0-9._-]+)(?![A-Za-z0-9._-])")
 CREDENTIALS = (
-    ("AWS access key", re.compile(r"(?<![A-Z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])")),
+    ("AWS access key", re.compile(r"(?<![A-Za-z0-9+/])(?:AKIA|ASIA)(?![A-Z0-9]{9}EXAMPLE)[A-Z0-9]{16}(?![A-Z0-9])")),
     ("GitHub token", re.compile(r"(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})")),
-    ("OpenAI or Anthropic API key", re.compile(
-        r"(?<![\w-])sk-(?:(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{20,})")),
+    ("API key", re.compile(r"(?<![\w-])(?:sk-[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{40,}|gsk_[A-Za-z0-9]{40,})")),
+    ("Hugging Face token", re.compile(r"(?<![\w-])hf_[A-Za-z0-9]{34,}")),
+    ("GitLab token", re.compile(r"(?<![\w-])glpat-[A-Za-z0-9_-]{20,}")),
     ("Google API key", re.compile(r"(?<![\w-])AIza[0-9A-Za-z_-]{35}")),
     ("Slack token", re.compile(r"(?<![\w-])xox[abprs]-[A-Za-z0-9-]{10,}")),
     ("private key", re.compile(r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----")),
@@ -125,12 +127,13 @@ def check_content(root, skill):
             continue
         where = path.relative_to(root).as_posix()
         try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeError:
-            continue
+            data = path.read_bytes()
         except OSError as exc:
             errors.append(f"cannot read {where}: {exc}")
             continue
+        if b"\0" in data:
+            continue
+        text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
         if path == skill / "SKILL.md":
             header = HEADER.match(text)
             if header:
@@ -146,7 +149,8 @@ def check_content(root, skill):
                         f"the limit is {DESCRIPTION_LIMIT}. Shorten it to the trigger and the outcome and move detail into the body")
         for number, line in enumerate(text.split("\n"), 1):
             for match in HOME_PATH.finditer(line):
-                if match[1].lower() not in PLACEHOLDER_USERS | CI_USERS:
+                user = match[1].lower().rstrip(".")
+                if user and user not in PLACEHOLDER_USERS | CI_USERS:
                     errors.append(
                         f"{where}:{number}: [home-path] names a user home directory ({match[0]}). "
                         "Use a repository-relative path or a placeholder such as /Users/<you>/")

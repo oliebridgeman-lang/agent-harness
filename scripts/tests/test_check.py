@@ -363,6 +363,13 @@ class CheckTests(unittest.TestCase):
             "Windows single backslash": "C:\\Users\\jdoe\\agent-logs\n",
             "Windows doubled backslash": "{\"path\": \"C:\\\\Users\\\\jdoe\\\\agent-logs\"}\n",
             "Windows forward slash": "c:/Users/jdoe/agent-logs\n",
+            "no trailing separator": "cd /Users/jdoe\n",
+            "sentence end": "Stored under /Users/jdoe.\n",
+            "JSON value": "{\"home\": \"/Users/jdoe\"}\n",
+            "bare Windows at end of line": "C:\\Users\\jdoe\n",
+            "bare Windows in a sentence": "C:\\Users\\jdoe is home\n",
+            "file URL": "file:///Users/jdoe/notes.md\n",
+            "file URL Windows": "file:///C:/Users/jdoe/notes.md\n",
         }
         for label, text in cases.items():
             with self.subTest(label):
@@ -379,7 +386,8 @@ class CheckTests(unittest.TestCase):
         self.write_skill_file("references/notes.md", "\n".join((
             "/Users/<you>/work/ and /home/<user>/work/ and C:\\Users\\<you>\\work",
             "/Users/user/work/ /home/username/ /Users/Shared/ /home/example/x C:\\Users\\Public\\x",
-            "/home/runner/work/repo/ and /home/circleci/project/",
+            "/home/runner/work/repo/ and /home/circleci/project/ and /home/vscode /home/codespace/x /home/gitpod/x",
+            "C:\\Users\\runneradmin\\work and /Users/Shared. and see /home/ for details and /Users/ alone",
             "~/agent-logs, $HOME/logs, https://example.invalid/home/jdoe-project/ and /usr/home/x/",
             "")))
         self.assert_passes()
@@ -396,6 +404,11 @@ class CheckTests(unittest.TestCase):
             "Anthropic": "sk-" + "ant-api03-" + fill[:40],
             "Google": "AIza" + fill[:35],
             "Slack": "xox" + "b-" + "1234567890-" + fill[:10],
+            "OpenRouter": "sk-" + "or-v1-" + fill[:40],
+            "Hugging Face": "hf" + "_" + fill[:34],
+            "GitLab": "glpat" + "-" + fill[:20],
+            "xAI": "xai" + "-" + fill[:44],
+            "Groq": "gsk" + "_" + fill[:48],
             "private key": "-----BEGIN " + "RSA PRIVATE KEY-----",
         }
         for label, secret in cases.items():
@@ -413,6 +426,7 @@ class CheckTests(unittest.TestCase):
         self.write_skill_file("references/notes.md", "\n".join((
             "Tokens start with ghp_ or sk-ant-api03-... or sk-proj- and AKIA; use <your-token>.",
             "Words such as task-authorized, risk-assessment-and-review-notes and risk-assessmentofeverythingelse pass.",
+            "AWS documents AKIAIOSFODNN7EXAMPLE, and base64 such as xyz+AKIA" + "Q" * 16 + " is not a key.",
             "xoxo, AIza-prefixed, ghp_short and -----BEGIN CERTIFICATE----- are not secrets.",
             "")))
         self.assert_passes()
@@ -435,8 +449,11 @@ class CheckTests(unittest.TestCase):
         (skill / "SKILL.md").write_text(body.replace('"Use for an example task."', "U" + "x" * 1023), encoding="utf-8")
         self.assert_passes()
 
-    def test_binary_files_in_a_skill_are_ignored(self):
+    def test_non_utf8_text_is_scanned_and_binary_is_skipped(self):
         skill = self.add_skill()
+        (skill / "notes.txt").write_bytes("caf\xe9 notes in /Users/jdoe/work\n".encode("latin-1"))
+        self.assert_fails("skills/example-skill/notes.txt:1: [home-path]")
+        (skill / "notes.txt").unlink()
         (skill / "asset.bin").write_bytes(b"\xff\xfe/Users/jdoe/\x00")
         self.assert_passes()
 
