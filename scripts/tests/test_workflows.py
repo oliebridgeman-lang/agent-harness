@@ -21,6 +21,7 @@ STATUS_FUNCTION = re.compile(r"\b(always|cancelled|failure)\s*\(")
 QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 NEUTRALISED = re.compile(r"[|;]|(?<![&>])&(?![&>\d])|\bset\s+\+|(?:^|[;&|(])\s*(?:!|(?:exit|true|false|trap)\b)", re.M)
 ARGUMENT = re.compile(r'^(?:-v|-b|--notes-file|"\$\w+")$')
+REDIRECT = re.compile(r"\d?>>?&\d|&?\d?>>?\s*[\w./-]+")
 MAIN_ONLY = "github.ref == 'refs/heads/main'"
 
 PULL_REQUEST_FILTERS = {
@@ -50,6 +51,14 @@ RELEASE_USES = {
     "check": "./.github/workflows/check.yml",
     "statechart": "./.github/workflows/statechart.yml",
 }
+
+
+def neutralised(run):
+    return NEUTRALISED.search(QUOTED.sub('""', run))
+
+
+def unknown_arguments(tail):
+    return [token for token in REDIRECT.sub(" ", tail).split() if not ARGUMENT.match(token)]
 
 
 def strip_comment(line):
@@ -195,10 +204,10 @@ class WorkflowTests(unittest.TestCase):
                 for job, commands in jobs.items():
                     for command in commands:
                         for _, run, _ in workflow.gate_hits(job, command):
-                            match = NEUTRALISED.search(QUOTED.sub('""', run))
+                            match = neutralised(run)
                             self.assertIsNone(match, f"{name}: the step running `{command}` contains `{match and match[0].strip()}` outside quotes, "
                                               "which can hide its failure (pipes, `;`, `&`, and `true`, `false`, `exit` or `set +` as commands). "
-                                              "Fix: run the command alone in its own step, and redirect output with `>` instead of piping it.")
+                                              "Fix: run the command alone in its own step, and redirect output with `> file 2>&1` instead of piping it.")
 
     def test_gate_commands_take_only_known_arguments(self):
         for name, jobs in GATE_COMMANDS.items():
@@ -207,9 +216,19 @@ class WorkflowTests(unittest.TestCase):
                 for job, commands in jobs.items():
                     for command in commands:
                         for _, _, tail in workflow.gate_hits(job, command):
-                            unknown = [token for token in tail.split() if not ARGUMENT.match(token)]
+                            unknown = unknown_arguments(tail)
                             self.assertEqual(unknown, [], f"{name}: `{command}` runs with {unknown}, which can narrow or skip what it checks "
                                              "(`-k`, `-p`, `--help`, `--if-present`). Fix: remove it, or add a flag that keeps the full scope to ARGUMENT in test_workflows.py.")
+
+    def test_output_redirection_keeps_the_gate_status_but_pipes_do_not(self):
+        command = "python3 -m unittest discover -s scripts/tests"
+        for tail in (" -v > unittest.log 2>&1", " -v >> unittest.log 2>&1", " -v 2> errors.log"):
+            with self.subTest(tail=tail):
+                self.assertEqual(unknown_arguments(tail), [])
+                self.assertIsNone(neutralised(command + tail))
+        for tail in (" -v 2>&1 | tee unittest.log", " -v | cat", " -v > unittest.log || true", " -v > unittest.log; exit 0"):
+            with self.subTest(tail=tail):
+                self.assertTrue(neutralised(command + tail) or unknown_arguments(tail))
 
     def test_gate_jobs_and_steps_are_unconditional(self):
         for name, gate_jobs in GATE_COMMANDS.items():
