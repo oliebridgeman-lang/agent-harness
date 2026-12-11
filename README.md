@@ -10,8 +10,8 @@ This repository is public. Installation requires Node 22.20 or newer, npm/npx, a
 List the available skills, then install a selected skill from `main` inside your target project:
 
 ```sh
-npx skills@1.7.0 add jaki95/agent-harness --list
-npx skills@1.7.0 add 'jaki95/agent-harness#main' --skill grill-me --agent codex
+npx skills@1.7.0 add oliebridgeman-lang/agent-harness --list
+npx skills@1.7.0 add 'oliebridgeman-lang/agent-harness#main' --skill grill-me --agent codex
 ```
 
 See [Installation and upgrades](docs/installation.md) for global installs, release pins, updates, and rollback.
@@ -23,6 +23,14 @@ Invoke it with `$harness` in Codex or `/harness` on hosts with skill slash comma
 Routed skills require separate installation. Harness reports missing skills and continues with its own communication rules.
 
 Browse the [skill catalog](docs/skills.md) for writing, review, investigation, design, control, and engineering skills.
+
+## Fork customizations
+
+This repository is a fork of [jaki95/agent-harness](https://github.com/jaki95/agent-harness), pinned to upstream commit `030f557`. It differs from upstream in these ways:
+
+- **Model invocation.** The fork removes `disable-model-invocation: true` from the 46 skills that carry it, so Claude Code can select routed skills itself. Recorded per skill in [the registry](registry/skills.json); see [Install Harness](docs/installation.md#install-harness).
+- **Host notes.** Observed Claude Code behavior for read-only roles, worktrees, Retro logs and instruction files. See "Host notes (fork-local)" in [Installation and upgrades](docs/installation.md#host-notes-fork-local).
+- **Extra checks.** `scripts/check.py` also validates Harness routing names and skill content (broken links, home paths, credentials, long descriptions). Added tests pin acceptance, PR publishing, and release guards. Fixture and shell-guard tests pass on macOS. See `scripts/check.py` and `scripts/tests/`.
 
 ## Check the repository
 
