@@ -412,7 +412,7 @@ class CheckTests(unittest.TestCase):
         self.add_skill()
         self.write_skill_file("references/notes.md", "\n".join((
             "Tokens start with ghp_ or sk-ant-api03-... or sk-proj- and AKIA; use <your-token>.",
-            "Words such as task-authorized, risk-assessment-and-review-notes and desk-top-organizer-for-everything pass.",
+            "Words such as task-authorized, risk-assessment-and-review-notes and risk-assessmentofeverythingelse pass.",
             "xoxo, AIza-prefixed, ghp_short and -----BEGIN CERTIFICATE----- are not secrets.",
             "")))
         self.assert_passes()
