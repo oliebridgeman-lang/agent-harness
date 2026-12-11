@@ -210,7 +210,7 @@ function locked(ctx, action) {
 
 function currentHead(ctx) { return git(ctx.root, ["rev-parse", "HEAD"]); }
 
-const DIRTY_REMEDY = "Commit or remove these changes. For a leftover delegate worktree, preserve its work, then remove it (see references/acceptance-record.md). Do not add ignore or exclude entries.";
+const DIRTY_REMEDY = "Commit or remove these changes. For a leftover delegate worktree, preserve its work, then remove it (see the Harness package's references/acceptance-record.md). Do not add ignore or exclude entries.";
 
 function dirtyMessage(prefix, entries) {
 	const shown = entries.slice(0, 3).join(", ");
@@ -218,13 +218,14 @@ function dirtyMessage(prefix, entries) {
 	return `${prefix}: ${shown}${more}. ${DIRTY_REMEDY}`;
 }
 
-function submoduleDirtyEntries(output) {
+function submoduleDirtyEntries(root, status) {
 	const entries = [];
-	let module = "";
-	for (const line of output.split(/\r?\n/)) {
-		const entering = /^Entering '(.*)'$/.exec(line);
-		if (entering) module = entering[1];
-		else if (line.trim()) entries.push(`${module}: ${line.trim()}`);
+	// --quiet drops git's translated "Entering" line, so the output holds only these paths.
+	const paths = git(root, ["submodule", "foreach", "--quiet", "--recursive", 'printf "%s\\n" "$displaypath"']);
+	for (const module of paths.split(/\r?\n/).filter(Boolean)) {
+		for (const line of git(path.join(root, module), status).split(/\r?\n/)) {
+			if (line.trim()) entries.push(`${module}: ${line.trim()}`);
+		}
 	}
 	return entries;
 }
@@ -235,8 +236,7 @@ function clean(ctx, head) {
 	const dirty = git(ctx.root, status);
 	if (dirty) throw new Error(dirtyMessage("actual worktree is dirty", dirty.split(/\r?\n/).map((line) => line.trim())));
 	// Git does not propagate --ignore-submodules=none to status checks inside nested submodules.
-	const nested = git(ctx.root, ["submodule", "foreach", "--recursive", `git ${status.join(" ")}`]);
-	const nestedEntries = submoduleDirtyEntries(nested);
+	const nestedEntries = submoduleDirtyEntries(ctx.root, status);
 	if (nestedEntries.length) throw new Error(dirtyMessage("actual worktree is dirty inside a submodule", nestedEntries));
 	if (hash(fs.readFileSync(ctx.manifestPath)) !== ctx.manifestSha256) throw new Error("manifest changed during execution");
 }

@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills/harness/scripts/check-plan.mjs"
@@ -167,7 +168,7 @@ else console.log(JSON.stringify({ok: true}));
         self.declare()
         self.assertIn("dirty", " ".join(self.cli("run", 1)["problems"]))
 
-    def test_ignored_submodule_edits_invalidate_a_passing_run(self):
+    def add_nested_submodules(self):
         leaf = Path(self.temp.name) / "leaf"
         middle = Path(self.temp.name) / "middle"
         for repo in (leaf, middle):
@@ -179,13 +180,16 @@ else console.log(JSON.stringify({ok: true}));
             self.git("-C", str(repo), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                      "commit", "-qm", "Add submodule")
         self.git("-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive")
+
+    def test_ignored_submodule_edits_invalidate_a_passing_run(self):
+        self.add_nested_submodules()
         self.ready()
         for path in (self.root / "child/tracked.txt", self.root / "child/child/tracked.txt"):
             with self.subTest(path=path):
                 path.write_text("changed")
                 problems = " ".join(self.cli("check", 1)["problems"])
                 self.assertIn("actual worktree is dirty", problems)
-                self.assertIn("references/acceptance-record.md", problems)
+                self.assertIn("the Harness package's references/acceptance-record.md", problems)
                 if path.parent.name == "child" and path.parent.parent.name == "child":
                     self.assertIn("inside a submodule: ", problems)
                     self.assertIn("child/child: M tracked.txt", problems)
@@ -194,6 +198,30 @@ else console.log(JSON.stringify({ok: true}));
                 path.write_text("original")
         self.assertTrue(self.cli("check")["ready"])
 
+    @unittest.skipIf(os.name == "nt", "the git shim is a POSIX shell script")
+    def test_clean_submodules_stay_ready_when_git_translates_foreach_output(self):
+        self.add_nested_submodules()
+        real_git = shutil.which("git")
+        shim = Path(self.temp.name) / "shim"
+        shim.mkdir()
+        script = shim / "git"
+        script.write_text(f"""#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = foreach ]; then
+    "{real_git}" "$@" | sed "s/^Entering /Betrete /"
+    exit 0
+  fi
+done
+exec "{real_git}" "$@"
+""")
+        script.chmod(0o755)
+        with unittest.mock.patch.dict(os.environ, {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"}):
+            self.assertTrue(self.ready()["ready"])
+            self.assertTrue(self.cli("check")["ready"])
+            (self.root / "child/child/tracked.txt").write_text("changed")
+            self.assertIn("child/child: M tracked.txt", " ".join(self.cli("check", 1)["problems"]))
+            (self.root / "child/child/tracked.txt").write_text("original")
+
     def test_dirty_worktree_error_names_paths_and_remedy(self):
         self.ready()
         for name in ("a.txt", "b.txt", "c.txt", "d.txt", "e.txt"):
@@ -201,7 +229,7 @@ else console.log(JSON.stringify({ok: true}));
         problems = " ".join(self.cli("check", 1)["problems"])
         self.assertIn("actual worktree is dirty: ?? a.txt, ?? b.txt, ?? c.txt (and 2 more).", problems)
         self.assertNotIn("d.txt", problems)
-        self.assertIn("references/acceptance-record.md", problems)
+        self.assertIn("the Harness package's references/acceptance-record.md", problems)
         self.assertIn("Do not add ignore or exclude entries", problems)
 
     def test_dirty_error_names_nested_untracked_delegate_worktree(self):
