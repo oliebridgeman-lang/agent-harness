@@ -32,8 +32,7 @@ def alive(pid):
         return False
 
 
-@unittest.skipUnless(sys.platform.startswith("linux"), "verified process inventory requires Linux")
-class RunLaneTests(unittest.TestCase):
+class LaneFixture:
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="run-lane-test-")
         self.addCleanup(self.directory.cleanup)
@@ -84,6 +83,33 @@ class RunLaneTests(unittest.TestCase):
             time.sleep(0.02)
         self.fail("execution readiness marker did not appear")
 
+
+class RunLaneEverywhereTests(LaneFixture, unittest.TestCase):
+    """Refusals that happen before the Linux-only process inventory, so every platform runs them."""
+
+    def test_missing_temp_root_has_no_fallback_and_preserves_control(self):
+        marker = self.temp / "unrelated"
+        marker.write_text("retain")
+        result = lane.run_lane(self.spec("raise RuntimeError", temp_root=self.root / "missing"))
+        self.assertEqual((result.outcome, result.receipt_path, result.cleanup), ("environment_failed", None, "not_started"))
+        self.assertEqual(marker.read_text(), "retain")
+        self.assertEqual(list(self.temp.iterdir()), [marker])
+
+    def test_unsupported_platform_does_not_execute(self):
+        marker = self.root / "execution"
+        with patch.object(lane.sys, "platform", "darwin"):
+            result, receipt = self.run_code(f"from pathlib import Path; Path({str(marker)!r}).touch()")
+        self.assertEqual((result.outcome, receipt["cleanup"]), ("unsupported", "not_started"))
+        self.assertFalse(marker.exists())
+
+    def test_invalid_deadline_never_executes(self):
+        for value in (0, -1, float("nan"), float("inf")):
+            result = lane.run_lane(self.spec("print('never')", deadline_seconds=value))
+            self.assertEqual((result.outcome, result.cleanup), ("environment_failed", "not_started"))
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "verified process inventory requires Linux")
+class RunLaneTests(LaneFixture, unittest.TestCase):
     def test_success_and_nonzero_have_distinct_receipts(self):
         result, receipt = self.run_code("import os; print(os.environ['OUTPUT'])", public_env={"OUTPUT": "receipt must not copy stdout"})
         self.assertEqual((result.outcome, result.cleanup, result.returncode), ("passed", "complete", 0))
@@ -130,14 +156,6 @@ print(json.dumps({'package': lane_package.value, 'cache': cache.read_text(), 'pr
             self.assertEqual(observed, {"package": expected, "cache": expected, "prefix": receipt["environment_paths"]["VIRTUAL_ENV"]})
             self.assertNotIn(expected, json.dumps(receipt))
         self.assertNotEqual(receipts[0]["run_directory"], receipts[1]["run_directory"])
-
-    def test_missing_temp_root_has_no_fallback_and_preserves_control(self):
-        marker = self.temp / "unrelated"
-        marker.write_text("retain")
-        result = lane.run_lane(self.spec("raise RuntimeError", temp_root=self.root / "missing"))
-        self.assertEqual((result.outcome, result.receipt_path, result.cleanup), ("environment_failed", None, "not_started"))
-        self.assertEqual(marker.read_text(), "retain")
-        self.assertEqual(list(self.temp.iterdir()), [marker])
 
     def test_source_mismatch_and_dirty_source_never_execute(self):
         marker = self.root / "executed"
@@ -231,13 +249,6 @@ print(json.dumps({'package': lane_package.value, 'cache': cache.read_text(), 'pr
 
     def test_early_exiting_leader_still_cleans_descendant(self):
         self.assertEqual(self.lifecycle(early_exit=True)["outcome"], "passed")
-
-    def test_unsupported_platform_does_not_execute(self):
-        marker = self.root / "execution"
-        with patch.object(lane.sys, "platform", "darwin"):
-            result, receipt = self.run_code(f"from pathlib import Path; Path({str(marker)!r}).touch()")
-        self.assertEqual((result.outcome, receipt["cleanup"]), ("unsupported", "not_started"))
-        self.assertFalse(marker.exists())
 
     def test_inventory_failure_never_reports_cleanup_success(self):
         marker = self.root / "execution"
@@ -353,11 +364,6 @@ print(os.environ['TOKEN'])
             result, receipt = self.run_code("print('never')")
         self.assertEqual((result.outcome, result.cleanup), ("environment_failed", "incomplete"))
         self.assertEqual(receipt["commands"][0]["signals"][0]["result"], "denied")
-
-    def test_invalid_deadline_never_executes(self):
-        for value in (0, -1, float("nan"), float("inf")):
-            result = lane.run_lane(self.spec("print('never')", deadline_seconds=value))
-            self.assertEqual((result.outcome, result.cleanup), ("environment_failed", "not_started"))
 
 
 if __name__ == "__main__":
