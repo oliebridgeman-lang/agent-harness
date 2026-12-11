@@ -3,7 +3,7 @@
 Use Node 22.20 or newer, npm/npx, and Git. The examples use Skills CLI 1.7.0 and Codex. Choose a skill from the [catalog](skills.md) or list the current collection:
 
 ```sh
-npx skills@1.7.0 add jaki95/agent-harness --list
+npx skills@1.7.0 add oliebridgeman-lang/agent-harness --list
 ```
 
 ## Pin a release in a project
@@ -13,6 +13,8 @@ Run inside the consuming project. This example installs `grill-me` from the [pub
 ```sh
 npx skills@1.7.0 add 'jaki95/agent-harness#v0.1.0' --skill grill-me --agent codex --copy
 ```
+
+Tagged releases come from upstream `jaki95/agent-harness` and keep the `disable-model-invocation` setting that this fork removes (see [Install Harness](#install-harness)).
 
 Commit the installed files and `skills-lock.json`. The CLI uses symlinks by default. Use `--copy` for independent project files.
 
@@ -27,7 +29,7 @@ npx skills@1.7.0 update grill-me --project
 For a personal install that follows reviewed changes, run:
 
 ```sh
-npx skills@1.7.0 add 'jaki95/agent-harness#main' --skill grill-me --agent codex --global
+npx skills@1.7.0 add 'oliebridgeman-lang/agent-harness#main' --skill grill-me --agent codex --global
 npx skills@1.7.0 update grill-me --global
 ```
 
@@ -38,7 +40,7 @@ For a project install, omit `--global` on `add` and use `--project` on `update`.
 To get the bundled playbooks and scripts, select `harness` alone. Invoke it with `$harness` in Codex.
 
 ```sh
-npx skills@1.7.0 add 'jaki95/agent-harness#main' --skill harness --agent codex --global
+npx skills@1.7.0 add 'oliebridgeman-lang/agent-harness#main' --skill harness --agent codex --global
 ```
 
 Harness looks up companion skills by name in the host catalog and reports any missing skill. For its full selection from this collection, use the same names for installation and updates. Run in Bash or Zsh:
@@ -60,11 +62,11 @@ harness_skills=(
   principle-explain-the-number principle-guard-the-context-window principle-never-block-on-the-human
   principle-encode-lessons-in-structure
 )
-npx skills@1.7.0 add 'jaki95/agent-harness#main' --skill "${harness_skills[@]}" --agent codex --global
+npx skills@1.7.0 add 'oliebridgeman-lang/agent-harness#main' --skill "${harness_skills[@]}" --agent codex --global
 npx skills@1.7.0 update "${harness_skills[@]}" --global
 ```
 
-The [Harness playbook index](../skills/harness/SKILL.md) links to the instructions for each task. Codex requires explicit invocation for Harness and permits implicit invocation for its routed skills. On other hosts, upstream `disable-model-invocation` settings can require explicit selection.
+The [Harness playbook index](../skills/harness/SKILL.md) links to the instructions for each task. Codex requires explicit invocation for Harness and permits implicit invocation for its routed skills. On other hosts, upstream `disable-model-invocation` settings can require explicit selection. On Claude Code 2.1.341 (headless runs, one run per probe), a skill with the setting is absent from the model's skill list and the Skill tool refuses a model-initiated call. This fork removes the setting from all 46 skills that carry it upstream, so the model can select them in an install from this fork. `registry/skills.json` records the removal for each skill.
 
 ## Check prerequisites for the work you want to do
 
