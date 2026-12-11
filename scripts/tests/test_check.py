@@ -427,6 +427,7 @@ class CheckTests(unittest.TestCase):
             "Tokens start with ghp_ or sk-ant-api03-... or sk-proj- and AKIA; use <your-token>.",
             "Words such as task-authorized, risk-assessment-and-review-notes and risk-assessmentofeverythingelse pass.",
             "AWS documents AKIAIOSFODNN7EXAMPLE, and base64 such as xyz+AKIA" + "Q" * 16 + " is not a key.",
+            "sk-learn-compatible-estimators, sk-your-openai-key-goes-here, sk-" + "x" * 24 + " and glpat-" + "x" * 20 + " are placeholders.",
             "xoxo, AIza-prefixed, ghp_short and -----BEGIN CERTIFICATE----- are not secrets.",
             "")))
         self.assert_passes()

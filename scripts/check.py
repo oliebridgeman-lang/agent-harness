@@ -33,9 +33,9 @@ HOME_PATH = re.compile(
 CREDENTIALS = (
     ("AWS access key", re.compile(r"(?<![A-Za-z0-9+/])(?:AKIA|ASIA)(?![A-Z0-9]{9}EXAMPLE)[A-Z0-9]{16}(?![A-Z0-9])")),
     ("GitHub token", re.compile(r"(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})")),
-    ("API key", re.compile(r"(?<![\w-])(?:sk-[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{40,}|gsk_[A-Za-z0-9]{40,})")),
+    ("API key", re.compile(r"(?<![\w-])(?:sk-(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}|xai-[A-Za-z0-9]{40,}|gsk_[A-Za-z0-9]{40,})")),
     ("Hugging Face token", re.compile(r"(?<![\w-])hf_[A-Za-z0-9]{34,}")),
-    ("GitLab token", re.compile(r"(?<![\w-])glpat-[A-Za-z0-9_-]{20,}")),
+    ("GitLab token", re.compile(r"(?<![\w-])glpat-(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}")),
     ("Google API key", re.compile(r"(?<![\w-])AIza[0-9A-Za-z_-]{35}")),
     ("Slack token", re.compile(r"(?<![\w-])xox[abprs]-[A-Za-z0-9-]{10,}")),
     ("private key", re.compile(r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----")),
