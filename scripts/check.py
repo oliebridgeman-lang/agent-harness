@@ -111,7 +111,8 @@ def check_routing(root, owned):
                     "If the name is a typo or not a real skill, fix or remove it, or change the emphasis "
                     "(single asterisks, capitalisation or plain text). Only for a real skill: make it an owned skill, "
                     "or, if it is installed from another source, add it to EXTERNAL_SKILLS in scripts/check.py "
-                    "and document it in docs/installation.md")
+                    "and document it in docs/installation.md. If you cannot confirm the skill exists, do not add it "
+                    "to EXTERNAL_SKILLS; leave the check failing and report it")
     try:
         guide = (root / "docs" / "installation.md").read_text(encoding="utf-8")
     except (OSError, UnicodeError):

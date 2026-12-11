@@ -238,7 +238,8 @@ class CheckTests(unittest.TestCase):
         result = self.run_check()
         self.assertNotEqual(result.returncode, 0)
         for text in ("**not** is not an owned skill", "fix or remove it", "make it an owned skill", "EXTERNAL_SKILLS",
-                     "docs/installation.md", "single asterisks, capitalisation or plain text"):
+                     "docs/installation.md", "single asterisks, capitalisation or plain text",
+                     "If you cannot confirm the skill exists, do not add it to EXTERNAL_SKILLS; leave the check failing and report it"):
             self.assertIn(text, result.stderr)
         self.assertLess(result.stderr.index("fix or remove it"), result.stderr.index("EXTERNAL_SKILLS"))
         self.assertLess(result.stderr.index("single asterisks"), result.stderr.index("EXTERNAL_SKILLS"))
