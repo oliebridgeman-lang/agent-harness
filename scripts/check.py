@@ -120,7 +120,7 @@ def check_routing(root, owned):
 
 
 def check_content(root, skill):
-    """Check every text file of one skill for broken .md links, home paths, credentials and a long description."""
+    """Check every text file of one skill for broken .md links, home paths, credentials, a long description and the removed disable-model-invocation setting."""
     errors = []
     for path in sorted(skill.rglob("*")):
         if path.is_symlink() or not path.is_file():
@@ -137,6 +137,12 @@ def check_content(root, skill):
         if path == skill / "SKILL.md":
             header = HEADER.match(text)
             if header:
+                for number, line in enumerate(header[0].split("\n"), 1):
+                    if line.startswith("disable-model-invocation:"):
+                        errors.append(
+                            f"{where}:{number}: [model-invocation] this fork removes disable-model-invocation so "
+                            "Claude Code can model-invoke skills (README \"Fork customizations\"). Delete the line; "
+                            "to deliberately restore it, change this rule and record the decision in the registry")
                 description = header[2]
                 if description.startswith('"'):
                     try:
