@@ -147,7 +147,7 @@ Tier 2. Block writes until the model loads a named skill.
            sys.exit(2)
    ```
 
-3. Run the self-test from the project root. The first tool call must be refused and the later calls must pass. Replace `//absolute/project/path` with `/` followed by the absolute path of the project. For the project `/private/tmp/demo` the rule reads `Edit(//private/tmp/demo/out/**)`. The `--max-budget-usd` flag caps the spend.
+3. Run the self-test from the project root. The first tool call must be refused and the later calls must pass. Replace `//absolute/project/path` with `/` followed by the absolute path of the project. For the project `/work/demo` the rule reads `Edit(//work/demo/out/**)`. The `--max-budget-usd` flag caps the spend.
 
    ```sh
    mkdir -p out
