@@ -130,7 +130,7 @@ Match the task to a playbook below, open its file, and follow its steps. If the 
 - Resuming a prior task or agent run → the **Session pickup** playbook (`playbooks/session-pickup.md`).
 - An explicit request to pause or stand down → the **Pause safely** playbook (`playbooks/pause-safely.md`). Compaction alone keeps the task active.
 - Requested worktree, simulator, or cache cleanup → the **Worktree and simulator cleanup** playbook (`playbooks/worktree-cleanup.md`). Confirm ownership, inactivity, and file preservation before deletion.
-- This task's work merged or abandoned by the user → **Shipping** step 10 (`playbooks/shipping.md`), from any playbook.
+- This task's work merged or abandoned by the user → step 10 of the **Shipping** playbook listed below, from any playbook.
 - A standing multi-day program that outlives one agent → the **Orchestrate** playbook (`playbooks/orchestrate.md`).
 - An explicitly authorized independent PR queue driven through merge → the **Autopilot-full** playbook (`playbooks/autopilot-full.md`).
 - An explicitly requested verified PR stack for operator landing → the **Autopilot-stack** playbook (`playbooks/autopilot-stack.md`).
