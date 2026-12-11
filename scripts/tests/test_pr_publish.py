@@ -147,6 +147,23 @@ class PrPublishTests(unittest.TestCase):
                 expected = {"refs/heads/actual-topic": replacement} if replacement else {}
                 self.assertEqual(self.refs(self.remote), expected)
 
+    def test_push_never_overwrites_a_remote_that_moved_after_the_last_check(self):
+        other = self.git("commit-tree", "HEAD^{tree}", "-p", self.head, "-m", "other").stdout.strip()
+        self.git("push", str(self.remote), f"{other}:refs/testing/other")
+        self.git("--git-dir", str(self.remote), "update-ref", "-d", "refs/testing/other")
+        shim = self.bin / "git"
+        shim.write_text(f"#!{sys.executable}\n" + "import os, subprocess, sys\n"
+                        "real, args = os.environ['RACE_GIT'], sys.argv[1:]\n"
+                        "if 'push' in args:\n"
+                        "    subprocess.run([real, '--git-dir', os.environ['RACE_REMOTE'], 'update-ref',\n"
+                        "                    'refs/heads/actual-topic', os.environ['RACE_HEAD']], check=True)\n"
+                        "sys.exit(subprocess.call([real, *args]))\n")
+        shim.chmod(0o755)
+        self.env.update(RACE_GIT=shutil.which("git"), RACE_REMOTE=str(self.remote), RACE_HEAD=other)
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(self.refs(self.remote), {"refs/heads/actual-topic": other})
+
     def test_rewrite_requires_explicit_flag_and_still_uses_expected_head(self):
         self.git("checkout", "--orphan", "rewrite")
         rewritten = self.commit("rewrite")
@@ -244,6 +261,46 @@ class PrPublishTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(len(self.mutations()), 1)
         self.assertIn("another merge request is pending", result.stderr)
+
+    def test_draft_pr_is_not_merged(self):
+        self.scenario["snapshots"] = [{**self.snapshot, "isDraft": True}] * 3
+        result = self.run_cli("merge")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("draft", result.stderr)
+        self.assertEqual(self.mutations(), [])
+
+    def test_closed_pr_is_neither_pushed_nor_merged(self):
+        self.scenario["snapshots"] = [{**self.snapshot, "state": "CLOSED"}] * 3
+        for action in ("push", "merge"):
+            with self.subTest(action=action):
+                result = self.run_cli(action)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("not open", result.stderr)
+                self.assertEqual(self.mutations(), [])
+                self.assertEqual(self.refs(self.remote), {"refs/heads/actual-topic": self.head})
+
+    def test_pending_merge_with_different_options_is_rejected(self):
+        details = {"uuid": REQUEST_ID, "expected_head_sha": self.head, "merge_method": "squash",
+                   "merge_action": "default", "bypass_rules": False}
+        for key, value in (("bypass_rules", True), ("merge_method", "merge"), ("expected_head_sha", self.new_head)):
+            with self.subTest(key=key):
+                response = {"status": "pending", "details": {**details, key: value}}
+                self.prepare_merge(response)
+                self.scenario["poll_response"] = response
+                result = self.run_cli("merge", "--wait", "1")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("differ from guarded request", result.stderr)
+
+    def test_head_url_that_does_not_match_the_github_identity_is_not_pushed_to(self):
+        for url in ("https://github.com/someone-else/fork", "http://github.com/contributor/fork",
+                    "https://user@github.com/contributor/fork"):
+            with self.subTest(url=url):
+                self.snapshot["headRepository"] = {**self.snapshot["headRepository"], "url": url}
+                self.scenario["snapshots"] = [self.snapshot] * 3
+                result = self.run_cli("push", "--transport", "https")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("does not match GitHub identity", result.stderr)
+                self.assertEqual(self.refs(self.remote), {"refs/heads/actual-topic": self.head})
 
 
 if __name__ == "__main__":
