@@ -1,7 +1,6 @@
 ---
 name: no-comments
 description: "Delegate to a comment reviewer, fix accepted findings, and offer encodings for claimed constraints."
-disable-model-invocation: true
 ---
 
 # No comments

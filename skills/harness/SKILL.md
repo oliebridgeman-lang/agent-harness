@@ -1,7 +1,6 @@
 ---
 name: harness
 description: "Your agent working mode for selective explanations, milestone updates, simple code, and Poteto-style writing. Use for /harness, $harness, or requests to work in Harness mode."
-disable-model-invocation: true
 mode: true
 icon: "crown"
 color: "yellow"
