@@ -153,7 +153,7 @@ def check_content(root, skill):
             for label, pattern in CREDENTIALS:
                 for match in pattern.finditer(line):
                     errors.append(
-                        f"{where}:{number}: [credential] looks like a {label} ({match[0][:4]}****, {len(match[0])} characters). "
+                        f"{where}:{number}: [credential] {label} detected ({match[0][:4]}****, {len(match[0])} characters). "
                         "Remove it, rotate it if it was real, and use a placeholder such as <your-token>")
         if path.suffix.lower() == ".md":
             for number, kind, target in markdown_tokens(text):

@@ -403,7 +403,7 @@ class CheckTests(unittest.TestCase):
                 self.write_skill_file("references/notes.md", "# Notes\nexport TOKEN=" + secret + "\n")
                 result = self.run_check()
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("references/notes.md:2: [credential] looks like a", result.stderr)
+                self.assertIn("references/notes.md:2: [credential]", result.stderr)
                 if label != "private key":
                     self.assertIn(secret[:4] + "****", result.stderr)
                     self.assertNotIn(secret[4:], result.stderr)
