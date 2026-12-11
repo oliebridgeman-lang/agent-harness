@@ -87,14 +87,18 @@ class OrchestrationTests(unittest.TestCase):
     def test_interruption_after_claim_is_recovered_on_next_invocation(self):
         self.call("inbox", "push", "worker", "u1", "done")
         original = Path.mkdir
+        fired = []
 
         def interrupt(path, *args, **kwargs):
             if path == self.store / "inbox" and not path.exists():
+                fired.append(path)
                 raise OSError("simulated interruption after claiming the batch")
             return original(path, *args, **kwargs)
 
         with patch.object(Path, "mkdir", interrupt):
-            self.call("inbox", "drain", code=1)
+            failure = self.call("inbox", "drain", code=1)
+        self.assertEqual([self.store / "inbox"], fired)
+        self.assertIn("simulated interruption", failure)
         batch = self.call("inbox", "drain")
         self.assertEqual([row["unit"] for row in batch["pointers"]], ["u1"])
         self.assertTrue((self.store / "inbox").is_dir())
