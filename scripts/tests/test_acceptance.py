@@ -583,7 +583,8 @@ console.log(JSON.stringify({source:'canonical'}));
         self.save()
         self.commit("Edit manifest after declaration")
         report = self.cli("run", 1)
-        self.assertIn("manifest changed since declaration", str(report))
+        self.assertFalse(report["ready"])
+        self.assertIn("manifest changed since declaration", " ".join(report["problems"]))
 
 
 if __name__ == "__main__":

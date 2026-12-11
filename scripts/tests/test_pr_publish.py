@@ -152,7 +152,7 @@ class PrPublishTests(unittest.TestCase):
         self.git("push", str(self.remote), f"{other}:refs/testing/other")
         self.git("--git-dir", str(self.remote), "update-ref", "-d", "refs/testing/other")
         shim = self.bin / "git"
-        shim.write_text(f"#!{sys.executable}\n" + "import os, subprocess, sys\n"
+        shim.write_text("#!/usr/bin/env python3\n" "import os, subprocess, sys\n"
                         "real, args = os.environ['RACE_GIT'], sys.argv[1:]\n"
                         "if 'push' in args:\n"
                         "    subprocess.run([real, '--git-dir', os.environ['RACE_REMOTE'], 'update-ref',\n"

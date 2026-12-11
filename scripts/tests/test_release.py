@@ -136,7 +136,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("frontmatter name must match", result.stderr)
 
-    def test_heading_with_the_wrong_separator_names_the_expected_form(self):
+    def test_heading_with_wrong_separator_or_trailing_token_names_the_expected_form(self):
         self.write_skill()
         for heading in ("## v0.1.0 \u2014 2026-01-01", "## v0.1.0 - 2026-01-01 - extra", "## v0.1.0 2026-01-01 x"):
             with self.subTest(heading=heading):
