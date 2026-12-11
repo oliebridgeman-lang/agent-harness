@@ -2,6 +2,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -86,6 +87,8 @@ class AdoptionTransportTests(unittest.TestCase):
         self.assertEqual(("DELETE", "installation/token", "temp"), client.call_args_list[-1].args)
 
     def test_private_workflow_runs_the_installed_worker_by_path_and_forwards_only_hint(self):
+        if shutil.which("bash") is None:
+            self.skipTest("bash is not installed on this host")
         yaml = (ROOT / "templates/upstream-operator/upstream-adoption.yml").read_text()
         command = textwrap.dedent(yaml.split("        run: |\n", 1)[1])
         with tempfile.TemporaryDirectory() as tmp:
@@ -100,10 +103,14 @@ class AdoptionTransportTests(unittest.TestCase):
                 job = subprocess.run(["bash", "-e", "-c", command], env=dict(env, ISSUE=hint),
                                      cwd=directory, check=True, capture_output=True, text=True)
                 self.assertEqual(expected, json.loads(job.stdout))
-            invalid = subprocess.run(["bash", "-e", "-c", command], env=dict(env, ISSUE="17 --other"),
-                                     cwd=directory, capture_output=True)
-            self.assertNotEqual(0, invalid.returncode)
-            self.assertEqual(b"", invalid.stdout)
+            invalid_inputs = (("ISSUE", "17 --other"), ("ISSUE", "abc"), ("ISSUE", "0"),
+                              ("WORKER", "relative.py"), ("STATE", "relative-state"), ("OWNER", ""))
+            for name, value in invalid_inputs:
+                with self.subTest(**{name: value}):
+                    invalid = subprocess.run(["bash", "-e", "-c", command], env={**env, "ISSUE": "17", name: value},
+                                             cwd=directory, capture_output=True)
+                    self.assertEqual(1, invalid.returncode)
+                    self.assertEqual(b"", invalid.stdout)
 
     def test_network_restoration_requests_catchup_with_no_periodic_job(self):
         hook = ROOT / "templates/upstream-operator/90-upstream-adoption-reconnect"
