@@ -7,7 +7,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +21,23 @@ EXTERNAL_SKILLS = ("tdd",)
 FENCE = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})\s*([^\s`]*)")
 INLINE_CODE = re.compile(r"(`+).+?\1")
 BOLD_TOKEN = re.compile(r"\*\*([a-z][a-z0-9-]+)\*\*")
-LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")
+_TITLE = r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?"""
+LINK_TARGET = re.compile(r"\]\(\s*(?:<([^<>]*)>|((?:[^()\s]|\([^()\s]*\))+))" + _TITLE + r"\s*\)")
+REFERENCE_DEFINITION = re.compile(r" {0,3}\[[^\]^][^\]]*\]:\s*(?:<([^<>]*)>|(\S+))")
+DESCRIPTION_LIMIT = 1024
+PLACEHOLDER_USERS = {"user", "username", "you", "yourname", "your-name", "name", "example", "me", "shared", "public", "default"}
+CI_USERS = {"runner", "circleci", "vsts", "jenkins", "travis"}
+HOME_PATH = re.compile(
+    r"(?<![\w./\\-])(?:/Users/|/home/|[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/))([A-Za-z0-9._-]+)(?:/|\\)")
+CREDENTIALS = (
+    ("AWS access key", re.compile(r"(?<![A-Z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])")),
+    ("GitHub token", re.compile(r"(?<![\w-])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})")),
+    ("OpenAI or Anthropic API key", re.compile(
+        r"(?<![\w-])sk-(?:(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{20,})")),
+    ("Google API key", re.compile(r"(?<![\w-])AIza[0-9A-Za-z_-]{35}")),
+    ("Slack token", re.compile(r"(?<![\w-])xox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("private key", re.compile(r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----")),
+)
 
 
 def nonempty(value):
@@ -47,6 +63,8 @@ def markdown_tokens(text):
 
     Inline code spans and fenced code blocks are skipped, except that markdown fences
     (prose templates) still yield bold tokens, not links. kind is "bold" or "link".
+    Link targets come from inline links (with optional title or <angle> destination)
+    and reference definitions, without title, angle brackets or surrounding syntax.
     """
     fence = prose = None
     for number, line in enumerate(text.split("\n"), 1):
@@ -63,8 +81,10 @@ def markdown_tokens(text):
         for match in BOLD_TOKEN.finditer(line):
             if not fence or prose:
                 yield number, "bold", match[1]
-        for match in (() if fence else LINK_TARGET.finditer(line)):
-            target = match[1]
+        matches = [] if fence else list(LINK_TARGET.finditer(line))
+        definition = None if fence else REFERENCE_DEFINITION.match(line)
+        for match in matches + ([definition] if definition else []):
+            target = match[1] if match[1] is not None else match[2]
             if not (target.startswith(("#", "/")) or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target)):
                 yield number, "link", target
 
@@ -94,6 +114,54 @@ def check_routing(root, owned):
     for name in EXTERNAL_SKILLS:
         if f"`{name}`" not in guide:
             errors.append(f"external skill {name} must be mentioned in backticks in docs/installation.md")
+    return errors
+
+
+def check_content(root, skill):
+    """Check every text file of one skill for broken .md links, home paths, credentials and a long description."""
+    errors = []
+    for path in sorted(skill.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        where = path.relative_to(root).as_posix()
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeError:
+            continue
+        except OSError as exc:
+            errors.append(f"cannot read {where}: {exc}")
+            continue
+        if path == skill / "SKILL.md":
+            header = HEADER.match(text)
+            if header:
+                description = header[2]
+                if description.startswith('"'):
+                    try:
+                        description = json.loads(description)
+                    except json.JSONDecodeError:
+                        pass
+                if isinstance(description, str) and len(description) > DESCRIPTION_LIMIT:
+                    errors.append(
+                        f"{where}:3: [description-length] description is {len(description)} characters; "
+                        f"the limit is {DESCRIPTION_LIMIT}. Shorten it to the trigger and the outcome and move detail into the body")
+        for number, line in enumerate(text.split("\n"), 1):
+            for match in HOME_PATH.finditer(line):
+                if match[1].lower() not in PLACEHOLDER_USERS | CI_USERS:
+                    errors.append(
+                        f"{where}:{number}: [home-path] names a user home directory ({match[0]}). "
+                        "Use a repository-relative path or a placeholder such as /Users/<you>/")
+            for label, pattern in CREDENTIALS:
+                for match in pattern.finditer(line):
+                    errors.append(
+                        f"{where}:{number}: [credential] looks like a {label} ({match[0][:4]}****, {len(match[0])} characters). "
+                        "Remove it, rotate it if it was real, and use a placeholder such as <your-token>")
+        if path.suffix.lower() == ".md":
+            for number, kind, target in markdown_tokens(text):
+                bare = unquote(target.split("#", 1)[0].split("?", 1)[0])
+                if kind == "link" and bare.lower().endswith(".md") and not (path.parent / bare).is_file():
+                    errors.append(
+                        f"{where}:{number}: [broken-link] link target {target} does not exist. "
+                        "Fix the path, restore the file, or put the example in a code span")
     return errors
 
 
@@ -247,6 +315,8 @@ def main():
             if entry.name not in index:
                 failures.append(f"{entry.name}: missing registry entry")
     failures.extend(check_routing(root, names))
+    for name in sorted(names):
+        failures.extend(check_content(root, skills / name))
     for name, record in index.items():
         if not NAME.fullmatch(name):
             failures.append(f"registry key {name!r} must be lowercase kebab-case")
