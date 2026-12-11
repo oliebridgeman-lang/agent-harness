@@ -28,9 +28,14 @@ Browse the [skill catalog](docs/skills.md) for writing, review, investigation, d
 
 This repository is a fork of [jaki95/agent-harness](https://github.com/jaki95/agent-harness), pinned to upstream commit `030f557`. It differs from upstream in these ways:
 
-- **Model invocation.** The fork removes `disable-model-invocation: true` from the 46 skills that carry it, so Claude Code can select routed skills itself. Recorded per skill in [the registry](registry/skills.json); see [Install Harness](docs/installation.md#install-harness).
-- **Host notes.** Observed Claude Code behavior for read-only roles, worktrees, Retro logs and instruction files. See "Host notes (fork-local)" in [Installation and upgrades](docs/installation.md#host-notes-fork-local).
-- **Extra checks.** `scripts/check.py` also validates Harness routing names and skill content (broken links, home paths, credentials, long descriptions). Added tests pin acceptance, PR publishing, and release guards. Fixture and shell-guard tests pass on macOS. See `scripts/check.py` and `scripts/tests/`.
+- **Install sources.** The `--list` and `#main` commands use this fork; tagged releases stay on upstream and keep the setting below. Why: installs from `main` should get the fork's changes.
+- **Model invocation.** The fork removes `disable-model-invocation: true` from the 46 skills that carry it, so Claude Code can model-invoke them; Harness routes 36 of them. Why: Claude Code 2.1.341 and 2.1.345 hid flagged skills from the model and refused its calls. Recorded per skill in [the registry](registry/skills.json); see [Install Harness](docs/installation.md#install-harness).
+- **Host notes.** "Host notes (fork-local)" in [Installation and upgrades](docs/installation.md#host-notes-fork-local) records Claude Code behavior for read-only roles, worktrees, Retro logs and instruction files. Why: Harness text assumed these without evidence.
+- **Content and routing checks.** `scripts/check.py` also fails on Harness bold skill names that resolve to no skill, and on skill text with broken links, home paths, credentials or long descriptions. Why: upstream let these pass silently.
+- **Guard tests.** Added tests pin the acceptance, PR publish and release guards, and `scripts/tests/test_workflows.py` pins the CI gate structure. Why: those guards could be removed without a failing test.
+- **Portability fixes.** Test fixtures resolve temp-root symlinks and the adoption guards in `templates/upstream-operator/upstream-adoption.yml` exit with explicit messages. Why: the suite failed on macOS and the guards depended on `errexit`. Run on macOS: `scripts/tests` only. The statechart `cli.test.ts` fixture change runs under `test:statechart` (Linux), which was not run.
+- **Gate scope.** The [Check the repository](#check-the-repository) section names the CI reference environment and treats an unconfirmed local failure as a regression. Why: a local pass on one OS is not the merge gate.
+- **Planning tree.** `.scratch/issues/` holds the fork's issue backlog and roadmap. Why: it tracks fork work and is not part of any skill.
 
 ## Check the repository
 
