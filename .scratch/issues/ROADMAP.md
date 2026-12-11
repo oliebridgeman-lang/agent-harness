@@ -10,7 +10,7 @@
 
 - **G0** Gate 0 records (0.1 to 0.6): complete or this ticket; hand-offs carried by L1 to L6: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6.
 - **L1** Routing and invocation fidelity: 2.1, 5.2, 5.5. Lead ID 2.1.
-- **L2** Host capability map and enforcement placement: 1.2, 1.4, 2.2, 2.3, 2.6, 2.7, 3.4, 3.5, 4.4, 4.7. Lead ID 1.2.
+- **L2** Host capability map and enforcement placement: 1.4, 2.6, 3.4, 4.4, 4.7 open; 1.2, 2.2, 2.3, 2.7 and 3.5 closed by the G1-C host probe on 2026-12-11 (files removed). Lead ID 1.4.
 - **L3** Gate and test portability: 2.8, 5.1. Lead ID 2.8.
 - **L4** Multi-agent workflow, lifecycle and isolation: 1.3, 2.4, 2.5, 2.9, 3.6, 5.4. Lead ID 1.3.
 - **L5** Evaluation baseline and gate efficacy (starts after the 0.7 Gate 0 go/no-go round): 0.7, 3.1, 3.2, 3.3, 3.7, 4.11, 5.3, 5.6. Lead ID 0.7.
