@@ -66,6 +66,8 @@ Measurement gates set `measurement` to `true` and require an environment probe. 
 
 Acceptance checks the parent repository and its initialized submodules recursively. A tracked edit or untracked source file in a submodule fails readiness even when the parent normally hides submodule changes.
 
+A failure reading `actual worktree is dirty` can come from a delegate worktree left inside the repository, such as under `.claude/worktrees/` on some hosts. Do not make the check pass by adding an ignore or exclude entry. That also hides later delegate worktrees from the check. First preserve the delegate's work: commit or merge it, or report it to the owner. Then remove the worktree per [worktree cleanup](../playbooks/worktree-cleanup.md).
+
 The optional `projectRules` object has no default rules. A project can provide either or both of these inputs.
 
 ```json
