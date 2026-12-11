@@ -323,7 +323,7 @@ fs.readFileSync = function(file, ...args) {
         declared = self.cli("declare", 0, "--store", str(store))
         self.assertTrue(self.cli("run", 0, "--store", str(store))["ready"])
         self.assertEqual("", self.git("status", "--porcelain"))
-        self.assertTrue(Path(declared["store"]).is_relative_to(store))
+        self.assertTrue(Path(declared["store"]).is_relative_to(store.resolve()))
         self.assertIn("outside", self.cli("declare", 2, "--store", str(self.root / "proof")))
 
     def test_duplicate_json_keys_and_malformed_input_are_rejected(self):
