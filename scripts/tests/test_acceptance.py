@@ -577,6 +577,15 @@ console.log(JSON.stringify({source:'canonical'}));
         self.assertTrue(self.cli("run")["ready"])
         self.assertTrue(self.cli("check")["ready"])
 
+    def test_manifest_edited_after_declaration_cannot_produce_a_ready_run(self):
+        self.declare()
+        self.manifest["outcomes"][0]["description"] += " (reworded after declaration)"
+        self.save()
+        self.commit("Edit manifest after declaration")
+        report = self.cli("run", 1)
+        self.assertFalse(report["ready"])
+        self.assertIn("manifest changed since declaration", " ".join(report["problems"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -79,11 +79,11 @@ class PublishReleaseTests(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True,
                               text=True).stdout.strip()
 
-    def publish(self, mode="", status=0, sha=None):
+    def publish(self, mode="", status=0, sha=None, version=TAG, notes=None):
         env = {**os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
                "GH_REPO": REPO, "GH_FIXTURE_MODE": mode, "RELEASE_FIXTURE": str(self.root),
                "EARLIER_SHA": self.earlier}
-        result = subprocess.run(["bash", str(PUBLISH), TAG, sha or self.head, str(self.notes)],
+        result = subprocess.run(["bash", str(PUBLISH), version, sha or self.head, str(notes or self.notes)],
                                 cwd=self.root / "work", env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result
@@ -147,5 +147,35 @@ class PublishReleaseTests(unittest.TestCase):
         self.publish(sha=self.earlier, status=1)
         self.assertFalse((self.root / "calls").exists())
         self.publish("unavailable", status=1)
+        self.assertEqual(self.git("--git-dir=origin", "tag"), "")
+        self.assertEqual(self.creates(), 0)
+
+    def test_invalid_version_or_empty_notes_never_reach_the_forge(self):
+        empty = self.root / "empty"
+        empty.write_text("")
+        for version, notes, message in (("main", self.notes, "Invalid release version"),
+                                        ("v01.0.0", self.notes, "Invalid release version"),
+                                        (TAG, empty, "Missing or empty release notes"),
+                                        (TAG, self.root / "absent", "Missing or empty release notes")):
+            with self.subTest(version=version, notes=notes.name):
+                result = self.publish(status=1, version=version, notes=notes)
+                self.assertIn(message, result.stderr)
+                self.assertFalse((self.root / "calls").exists())
+                self.assertEqual(self.git("--git-dir=origin", "tag"), "")
+
+    def test_existing_draft_at_the_published_tag_is_preserved(self):
+        self.git("-C", "work", "push", "origin", self.head + ":refs/tags/" + TAG)
+        (self.root / "release").write_text("true\tfalse")
+        result = self.publish(status=1)
+        self.assertIn("needs review", result.stderr)
+        self.assertEqual(self.creates(), 0)
+        self.assertEqual((self.root / "release").read_text(), "true\tfalse")
+
+    def test_unconfirmed_tag_push_does_not_create_a_release(self):
+        hook = self.root / "origin/hooks/pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        result = self.publish(status=1)
+        self.assertIn("Origin did not confirm", result.stderr)
         self.assertEqual(self.git("--git-dir=origin", "tag"), "")
         self.assertEqual(self.creates(), 0)

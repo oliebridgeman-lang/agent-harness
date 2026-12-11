@@ -127,6 +127,25 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn("CHANGELOG.md", result.stderr)
 
+    def test_failing_skill_check_blocks_release(self):
+        self.write_skill()
+        (self.root / "skills/example/SKILL.md").write_text(
+            '---\nname: other\ndescription: "A fixture skill."\n---\nDo the fixture task.\n', encoding="utf-8")
+        (self.root / "CHANGELOG.md").write_text("## v0.1.0 - 2026-01-01\n\n- Notes.\n", encoding="utf-8")
+        result = self.run_check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("frontmatter name must match", result.stderr)
+
+    def test_heading_with_wrong_separator_or_trailing_token_names_the_expected_form(self):
+        self.write_skill()
+        for heading in ("## v0.1.0 \u2014 2026-01-01", "## v0.1.0 - 2026-01-01 - extra", "## v0.1.0 2026-01-01 x"):
+            with self.subTest(heading=heading):
+                (self.root / "CHANGELOG.md").write_text(heading + "\n\n- Notes.\n", encoding="utf-8")
+                result = self.run_check()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("YYYY-MM-DD", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
