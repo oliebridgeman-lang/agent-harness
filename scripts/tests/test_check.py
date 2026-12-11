@@ -290,6 +290,184 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(list(module.markdown_tokens(text)), [
             (1, "bold", "one"), (1, "link", "x.md"), (3, "bold", "three"), (5, "bold", "four"), (10, "bold", "six"), (10, "link", "../w.md#part")])
 
+    def write_skill_file(self, relative, text, name="example-skill"):
+        path = self.root / "skills" / name / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_existing_relative_md_links_pass(self):
+        skill = self.add_skill()
+        (skill / "references").mkdir()
+        (skill / "references/rubric.md").write_text("# Rubric\n", encoding="utf-8")
+        self.write_skill_file("SKILL.md", (skill / "SKILL.md").read_text(encoding="utf-8")
+                              + "See [rubric](references/rubric.md#scoring), [web](https://example.invalid/x.md),\n"
+                              "[abs](/docs/x.md), [anchor](#top) and [self](./SKILL.md?plain=1).\n")
+        self.assert_passes()
+
+    def test_broken_link_names_file_line_rule_and_fix(self):
+        self.add_skill()
+        self.write_skill_file("references/guide.md", "# Guide\nSee [rubric](missing.md#part).\n")
+        result = self.run_check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("skills/example-skill/references/guide.md:2: [broken-link] link target missing.md#part does not exist. Fix", result.stderr)
+
+    def test_broken_link_with_a_title_fails(self):
+        self.add_skill()
+        self.write_skill_file("references/guide.md", '[a](missing.md "A title") and [b](other.md \'t\')\n')
+        self.assert_fails("guide.md:1: [broken-link] link target missing.md does not exist")
+        self.assert_fails("link target other.md does not exist")
+
+    def test_existing_link_with_a_title_passes(self):
+        self.add_skill()
+        self.write_skill_file("references/there.md", "# There\n")
+        self.write_skill_file("references/guide.md", '[a](there.md "A title") [b](<there.md> \'t\')\n')
+        self.assert_passes()
+
+    def test_broken_angle_bracket_link_fails_and_resolves_spaces(self):
+        self.add_skill()
+        self.write_skill_file("references/has space.md", "# Space\n")
+        self.write_skill_file("references/guide.md", "[ok](<has space.md>) [bad](<no such.md>)\n")
+        self.assert_fails("guide.md:1: [broken-link] link target no such.md does not exist")
+
+    def test_reference_definition_is_resolved(self):
+        self.add_skill()
+        self.write_skill_file("references/there.md", "# There\n")
+        self.write_skill_file("references/guide.md", "See [x][ok] and [y][bad].\n\n[ok]: there.md\n[bad]: <gone.md> \"t\"\n")
+        result = self.run_check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("guide.md:4: [broken-link] link target gone.md does not exist", result.stderr)
+        self.assertNotIn("there.md does not exist", result.stderr)
+
+    def test_links_in_code_are_ignored(self):
+        self.add_skill()
+        self.write_skill_file("references/guide.md",
+                              "Use `[a](missing.md)`.\n```markdown\n[b](missing.md)\n```\n```\n[c]: missing.md\n```\n")
+        self.assert_passes()
+
+    def test_link_to_another_skill_resolves(self):
+        self.add_skill()
+        self.write_skill_file("SKILL.md", (self.root / "skills/example-skill/SKILL.md").read_text(encoding="utf-8")
+                              + "See [other](../other/SKILL.md).\n")
+        self.assert_fails("[broken-link] link target ../other/SKILL.md does not exist")
+        self.write_skill_file("SKILL.md", '---\nname: other\ndescription: "Use for another task."\n---\n# Other\nDo it.\n', name="other")
+        self.index["skills"]["other"] = dict(self.index["skills"]["example-skill"])
+        self.write_index()
+        self.assert_passes()
+
+    def test_home_paths_fail_on_every_platform_spelling(self):
+        self.add_skill()
+        cases = {
+            "macOS": "Logs in /Users/jdoe/work/logs.\n",
+            "Linux": "cd /home/jdoe/project\n",
+            "Windows single backslash": "C:\\Users\\jdoe\\agent-logs\n",
+            "Windows doubled backslash": "{\"path\": \"C:\\\\Users\\\\jdoe\\\\agent-logs\"}\n",
+            "Windows forward slash": "c:/Users/jdoe/agent-logs\n",
+            "no trailing separator": "cd /Users/jdoe\n",
+            "sentence end": "Stored under /Users/jdoe.\n",
+            "JSON value": "{\"home\": \"/Users/jdoe\"}\n",
+            "bare Windows at end of line": "C:\\Users\\jdoe\n",
+            "bare Windows in a sentence": "C:\\Users\\jdoe is home\n",
+            "file URL": "file:///Users/jdoe/notes.md\n",
+            "file URL Windows": "file:///C:/Users/jdoe/notes.md\n",
+        }
+        for label, text in cases.items():
+            with self.subTest(label):
+                self.write_skill_file("references/notes.md", "# Notes\n" + text)
+                self.assert_fails("references/notes.md:2: [home-path] names a user home directory")
+
+    def test_home_path_in_a_non_markdown_file_fails(self):
+        self.add_skill()
+        self.write_skill_file("scripts/run.py", "ROOT = '/Users/jdoe/repo/'\n")
+        self.assert_fails("skills/example-skill/scripts/run.py:1: [home-path]")
+
+    def test_placeholder_ci_and_relative_home_paths_pass(self):
+        self.add_skill()
+        self.write_skill_file("references/notes.md", "\n".join((
+            "/Users/<you>/work/ and /home/<user>/work/ and C:\\Users\\<you>\\work",
+            "/Users/user/work/ /home/username/ /Users/Shared/ /home/example/x C:\\Users\\Public\\x",
+            "/home/runner/work/repo/ and /home/circleci/project/ and /home/vscode /home/codespace/x /home/gitpod/x",
+            "C:\\Users\\runneradmin\\work and /Users/Shared. and see /home/ for details and /Users/ alone",
+            "~/agent-logs, $HOME/logs, https://example.invalid/home/jdoe-project/ and /usr/home/x/",
+            "")))
+        self.assert_passes()
+
+    def test_credential_shapes_fail_and_are_masked(self):
+        self.add_skill()
+        fill = "A1b2C3d4" * 6
+        cases = {
+            "AWS": "AKIA" + "Q" * 16,
+            "GitHub classic": "gh" + "p_" + fill[:36],
+            "GitHub fine-grained": "github" + "_pat_" + fill[:40] + "_" + fill[:20],
+            "OpenAI project": "sk-" + "proj-" + fill[:40],
+            "OpenAI legacy": "sk-" + fill[:40],
+            "Anthropic": "sk-" + "ant-api03-" + fill[:40],
+            "Google": "AIza" + fill[:35],
+            "Slack": "xox" + "b-" + "1234567890-" + fill[:10],
+            "OpenRouter": "sk-" + "or-v1-" + fill[:40],
+            "Hugging Face": "hf" + "_" + fill[:34],
+            "GitLab": "glpat" + "-" + fill[:20],
+            "xAI": "xai" + "-" + fill[:44],
+            "Groq": "gsk" + "_" + fill[:48],
+            "private key": "-----BEGIN " + "RSA PRIVATE KEY-----",
+        }
+        for label, secret in cases.items():
+            with self.subTest(label):
+                self.write_skill_file("references/notes.md", "# Notes\nexport TOKEN=" + secret + "\n")
+                result = self.run_check()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("references/notes.md:2: [credential]", result.stderr)
+                if label != "private key":
+                    self.assertIn(secret[:4] + "****", result.stderr)
+                    self.assertNotIn(secret[4:], result.stderr)
+
+    def test_credential_lookalikes_pass(self):
+        self.add_skill()
+        self.write_skill_file("references/notes.md", "\n".join((
+            "Tokens start with ghp_ or sk-ant-api03-... or sk-proj- and AKIA; use <your-token>.",
+            "Words such as task-authorized, risk-assessment-and-review-notes and risk-assessmentofeverythingelse pass.",
+            "AWS documents AKIAIOSFODNN7EXAMPLE, and base64 such as xyz+AKIA" + "Q" * 16 + " is not a key.",
+            "sk-learn-compatible-estimators, sk-your-openai-key-goes-here, sk-" + "x" * 24 + " and glpat-" + "x" * 20 + " are placeholders.",
+            "xoxo, AIza-prefixed, ghp_short and -----BEGIN CERTIFICATE----- are not secrets.",
+            "")))
+        self.assert_passes()
+
+    def test_description_over_1024_characters_fails_and_at_limit_passes(self):
+        skill = self.add_skill()
+        body = (skill / "SKILL.md").read_text(encoding="utf-8")
+        for length, passes in ((1024, True), (1025, False)):
+            with self.subTest(length=length):
+                text = body.replace('"Use for an example task."', '"' + "x" * length + '"')
+                (skill / "SKILL.md").write_text(text, encoding="utf-8")
+                if passes:
+                    self.assert_passes()
+                else:
+                    self.assert_fails("skills/example-skill/SKILL.md:3: [description-length] description is 1025 characters; the limit is 1024")
+
+    def test_plain_description_is_measured_without_quotes(self):
+        skill = self.add_skill()
+        body = (skill / "SKILL.md").read_text(encoding="utf-8")
+        (skill / "SKILL.md").write_text(body.replace('"Use for an example task."', "U" + "x" * 1023), encoding="utf-8")
+        self.assert_passes()
+
+    def test_non_utf8_text_is_scanned_and_binary_is_skipped(self):
+        skill = self.add_skill()
+        (skill / "notes.txt").write_bytes("caf\xe9 notes in /Users/jdoe/work\n".encode("latin-1"))
+        self.assert_fails("skills/example-skill/notes.txt:1: [home-path]")
+        (skill / "notes.txt").unlink()
+        (skill / "asset.bin").write_bytes(b"\xff\xfe/Users/jdoe/\x00")
+        self.assert_passes()
+
+    def test_markdown_tokens_yields_titled_angle_and_reference_targets(self):
+        spec = importlib.util.spec_from_file_location("check_module", CHECKER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        text = ('[a](x.md "t") [b](<y z.md> \'t\') [c](p(1).md)\n'
+                "[ref]: w.md\n[other]: <v.md> (title)\n[^1]: footnote text\n    [code]: indented.md\n")
+        self.assertEqual(list(module.markdown_tokens(text)), [
+            (1, "link", "x.md"), (1, "link", "y z.md"), (1, "link", "p(1).md"),
+            (2, "link", "w.md"), (3, "link", "v.md")])
+
 
 if __name__ == "__main__":
     unittest.main()
