@@ -108,8 +108,10 @@ def check_routing(root, owned):
             if kind == "bold" and value not in owned and value not in EXTERNAL_SKILLS:
                 errors.append(
                     f"{path.relative_to(root).as_posix()}:{line}: **{value}** is not an owned skill. "
-                    "Make it an owned skill, add it to EXTERNAL_SKILLS in scripts/check.py and document it "
-                    "in docs/installation.md, or change the emphasis (single asterisks, capitalisation or plain text)")
+                    "If the name is a typo or not a real skill, fix or remove it, or change the emphasis "
+                    "(single asterisks, capitalisation or plain text). Only for a real skill: make it an owned skill, "
+                    "or, if it is installed from another source, add it to EXTERNAL_SKILLS in scripts/check.py "
+                    "and document it in docs/installation.md")
     try:
         guide = (root / "docs" / "installation.md").read_text(encoding="utf-8")
     except (OSError, UnicodeError):
