@@ -29,7 +29,7 @@ Use the [playbook list](#playbooks) to select the workflow. Apply these rules th
 - Before submitting code changes for PR review → the **no-comments** skill.
 - Parallel coverage, an agent race, or an explicit swarm request → the **swarm** skill.
 - Before tool work → a brief statement of the intended action and any consequential assumption.
-- Missing a routed skill → report its name and continue with Harness's own communication rules. Do not claim the missing skill was applied. The separate skills are available from [agent-harness](https://github.com/jaki95/agent-harness). A source link is not an installed skill; fetching or installing it requires task authorization.
+- Missing a routed skill → report its name and continue with Harness's own communication rules. Do not claim the missing skill was applied. The separate skills are available from [agent-harness](https://github.com/oliebridgeman-lang/agent-harness). A source link is not an installed skill; fetching or installing it requires task authorization.
 - Missing a bundled playbook → report the incomplete Harness package. Do not claim that workflow was followed.
 
 ## Principles
