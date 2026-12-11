@@ -41,6 +41,9 @@ npm run test:skills
 ```
 
 The CLI test uses temporary fixtures and project-local installations.
+
+CI runs these four commands on `ubuntu-latest` with Python 3.10 and Node 22 ([workflow](.github/workflows/check.yml)). That environment is the reference for the gate. Report a local failure on another operating system anyway. Until you confirm it on the CI environment or against a recorded baseline, treat it as a regression. The rules in [AGENTS.md](AGENTS.md) and the skill text depend on the agent and on review, unless a check enforces them. `scripts/check.py` enforces only some skill-text rules. [adapting-skills.md](docs/adapting-skills.md) and [registry.md](docs/registry.md) state what the checker does not validate.
+
 For Statechart changes, run `npm run test:statechart` on Linux with Python 3.10+ and Node 22.20+. It tests the CLI, TLA+ statecharts, and Lean proof charts against recorded fixtures. It runs offline and needs no Java installation. The upstream test corpus lives in [tests/statechart/test](tests/statechart/test/). Keep upstream test updates there and runtime updates in [skills/statechart/scripts](skills/statechart/scripts/). For the upstream test command, run `npm install --ignore-scripts --no-package-lock` and `npm test` from `tests/statechart/`. PR CI also runs `node --test tests/statechart/acceptance.test.ts` against real tools. To reproduce it, set `LEAN_SYSROOT` to Lean 4.34.1 and `TLA2TOOLS` to the TLC 1.7.4 jar, with Java on PATH.
 
 ## Maintain the collection
