@@ -43,12 +43,12 @@ jobs:
           MODEL: ${{ vars.UPSTREAM_ADOPTION_MODEL }}
           EFFORT: ${{ vars.UPSTREAM_ADOPTION_EFFORT }}
         run: |
-          [[ "$WORKER" = /* && "$STATE" = /* && -n "$OWNER" ]]
+          [[ "$WORKER" = /* && "$STATE" = /* && -n "$OWNER" ]] || { echo "WORKER and STATE must be absolute paths and OWNER must be set" >&2; exit 1; }
           args=(--repo "$SOURCE" --owner "$OWNER" --bot "$BOT" --state-dir "$STATE")
           if [[ -n "$MODEL" ]]; then args+=(--model "$MODEL"); fi
           if [[ -n "$EFFORT" ]]; then args+=(--effort "$EFFORT"); fi
           if [[ -n "$ISSUE" ]]; then
-            [[ "$ISSUE" =~ ^[1-9][0-9]*$ ]]
+            [[ "$ISSUE" =~ ^[1-9][0-9]*$ ]] || { echo "issue must be a positive integer" >&2; exit 1; }
             args+=(--issue "$ISSUE")
           fi
           exec python3 "$WORKER" "${args[@]}"
