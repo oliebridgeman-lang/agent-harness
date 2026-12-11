@@ -6,15 +6,17 @@
 
 **Tickets:** Each issue ID links to its grouped ticket. IDs whose ticket file was removed appear as plain text; their status cell says why. This snapshot contains the same 44 top-level IDs as the source.
 
+**Gate 1 reconciliation (2026-12-11).** Run against fork `main` at `c2e6308` (includes PRs #8 to #19). Upstream `main` is still `030f557` (0 new commits), so no ticket is redundant because of upstream. Ticket files before 32, after 12; verdicts: keep 1, re-scope 11, close 20. Rows with a changed verdict open their status cell with `Closed:` or `Re-scoped`. Lane L2 is retired because every member is closed. The per-ticket record, with reasons and citations, is the local reference evidence/gate1-reconcile/reconcile.md; file not included.
+
 **Reconciliation key.** Each status cell opens with the disposition and lane. Dispositions: keep, re-scope, merge-into-ID (the row's remaining work runs under the target), defer (reopen on the stated trigger), close (no further research now). Lanes are scheduling groups for existing IDs, not initiatives; they have no tickets of their own. Gate 1 shortlist items G1-A to G1-E are recommendations for owner review, not implementation approval; see ticket 0.6. Proposed priority changes (3.7, 4.1, 4.6) are stated in the row text and are not applied to the Priority column.
 
 - **G0** Gate 0 records (0.1 to 0.6): complete or this ticket; hand-offs carried by L1 to L6: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6.
-- **L1** Routing and invocation fidelity: 2.1, 5.2, 5.5. Lead ID 2.1.
-- **L2** Host capability map and enforcement placement: 1.4, 2.6, 3.4, 4.4, 4.7 open; 1.2, 2.2, 2.3, 2.7 and 3.5 closed by the G1-C host probe on 2026-12-11 (files removed). Lead ID 1.4.
-- **L3** Gate and test portability: 2.8, 5.1. Lead ID 2.8.
-- **L4** Multi-agent workflow, lifecycle and isolation: 1.3, 2.4, 2.5, 2.9, 3.6, 5.4. Lead ID 1.3.
-- **L5** Evaluation baseline and gate efficacy (starts after the 0.7 Gate 0 go/no-go round): 0.7, 3.1, 3.2, 3.3, 3.7, 4.11, 5.3, 5.6. Lead ID 0.7.
-- **L6** Memory and external-source research: 1.1, 4.1, 4.2, 4.3, 4.5, 4.6, 4.8, 4.9, 4.10. Lead ID 1.1.
+- **L1** Routing and invocation fidelity: 2.1 open; 5.2 done and 5.5 closed (files removed). Lead ID 2.1.
+- **L2** Host capability map and enforcement placement: retired on 2026-12-11. All members are closed and their files removed: 1.2, 2.2, 2.3, 2.7 and 3.5 by the G1-C host probe; 1.4, 2.6, 3.4, 4.4 and 4.7 by the Gate 1 reconciliation. No lead.
+- **L3** Gate and test portability: 2.8 open; 5.1 closed. Lead ID 2.8.
+- **L4** Multi-agent workflow, lifecycle and isolation: 1.3, 2.4, 2.9, 5.4 open; 2.5 and 3.6 closed and absorbed by 2.4 and 1.3. Lead ID 1.3.
+- **L5** Evaluation baseline and gate efficacy (the 0.7 Gate 0 round recorded NO-GO; the lane waits on the v10 decision): 0.7, 3.1, 3.3, 4.11, 5.6 open; 3.2, 3.7 and 5.3 closed. Lead ID 0.7.
+- **L6** Memory and external-source research: 1.1 open; 4.1, 4.2, 4.3, 4.5, 4.6, 4.8, 4.9 and 4.10 closed. Lead ID 1.1.
 
 ## 44-item status matrix
 
