@@ -39,7 +39,7 @@
       ]
     },
     "harness": {
-      "maintenance_notes": "Give delegates the user goal and existing acceptance criteria. Trace affected code directly for implementation work. Route each playbook once. Let How choose the format for read-only investigations. Keep cited investigations, independent Architect designs, and isolated worktrees for unrelated changes. Keep the executable orchestration and plan verification, operator authorization, review and publication checks. Hold conflicting merge observations during pickup and require fresh per-run outputs for acceptance. Retire the deleted upstream orchestration playbook and plan checker watches. Track the upstream worker brief for future changes. Check hidden submodule edits before acceptance or cleanup and reconcile operator gates before recovery. Require a recorded terminal unit state or merge for completion and inspect nested submodules in isolated lanes. Each planned PR names a repository-relative acceptance manifest. Use one implementer and independent review for a feature that extends an established pattern within one component.",
+      "maintenance_notes": "Give delegates the user goal and existing acceptance criteria. Trace affected code directly for implementation work. Route each playbook once. Let How choose the format for read-only investigations. Keep cited investigations, independent Architect designs, and isolated worktrees for unrelated changes. Keep the executable orchestration and plan verification, operator authorization, review and publication checks. Hold conflicting merge observations during pickup and require fresh per-run outputs for acceptance. Retire the deleted upstream orchestration playbook and plan checker watches. Track the upstream worker brief for future changes. Check hidden submodule edits before acceptance or cleanup and reconcile operator gates before recovery. Require a recorded terminal unit state or merge for completion and inspect nested submodules in isolated lanes. Each planned PR names a repository-relative acceptance manifest. Use one implementer and independent review for a feature that extends an established pattern within one component. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -82,7 +82,7 @@
       ]
     },
     "unslop": {
-      "maintenance_notes": "Use one-line editing rules and retain stable rule numbers, gaps, and local discovery metadata. Rule 26 applies to abstract uses and preserves literal technical names.",
+      "maintenance_notes": "Use one-line editing rules and retain stable rule numbers, gaps, and local discovery metadata. Rule 26 applies to abstract uses and preserves literal technical names. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -100,7 +100,7 @@
       ]
     },
     "technical-writing": {
-      "maintenance_notes": "Condense the four writing layers. Keep the worked example, Unslop discovery and fallback, and proposals for additions to its vocabulary. Retain invocation metadata.",
+      "maintenance_notes": "Condense the four writing layers. Keep the worked example, Unslop discovery and fallback, and proposals for additions to its vocabulary. Retain Codex invocation policy. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -118,7 +118,7 @@
       ]
     },
     "principle-laziness-protocol": {
-      "maintenance_notes": "Preserves the pinned Laziness Protocol except for its fixed three-file-or-layer flattening threshold. The call-hierarchy rule instead inspects indirection and flattens unnecessary chains when that improves comprehension without erasing meaningful responsibility boundaries. Retains upstream explicit-only frontmatter; Codex allows implicit invocation for name-based Harness routing. Keeps deletion, boundary-aware call-chain flattening, signal-threading scrutiny, and small-leak guidance instead of the upstream compression that removes them.",
+      "maintenance_notes": "Preserves the pinned Laziness Protocol except for its fixed three-file-or-layer flattening threshold. The call-hierarchy rule instead inspects indirection and flattens unnecessary chains when that improves comprehension without erasing meaningful responsibility boundaries. Codex allows implicit invocation for name-based Harness routing. Keeps deletion, boundary-aware call-chain flattening, signal-threading scrutiny, and small-leak guidance instead of the upstream compression that removes them. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-13",
       "sources": [
         {
@@ -136,7 +136,7 @@
       ]
     },
     "principle-foundational-thinking": {
-      "maintenance_notes": "Choose core data structures around access patterns and put shared foundations first. Keep explicit ownership and synchronization when actors must share state.",
+      "maintenance_notes": "Choose core data structures around access patterns and put shared foundations first. Keep explicit ownership and synchronization when actors must share state. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -154,7 +154,7 @@
       ]
     },
     "principle-redesign-from-first-principles": {
-      "maintenance_notes": "Uses the pinned Redesign From First Principles SKILL.md unchanged, including its triggers, foundational-design question, affected-reference updates, and incremental delivery. Codex allows implicit invocation for name-based Harness routing. Keeps the discovery description and current body; the upstream description cut and longer opening sentence offer no useful compression while preserving the existing discovery context.",
+      "maintenance_notes": "Uses the pinned Redesign From First Principles SKILL.md unchanged, including its triggers, foundational-design question, affected-reference updates, and incremental delivery. Codex allows implicit invocation for name-based Harness routing. Keeps the discovery description and current body; the upstream description cut and longer opening sentence offer no useful compression while preserving the existing discovery context. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-13",
       "sources": [
         {
@@ -172,7 +172,7 @@
       ]
     },
     "principle-attack-the-premise": {
-      "maintenance_notes": "Use a discriminating observation before the next fix. Distinguish results that support or contradict the premise from inconclusive evidence. Keep the rerunnable check with the diagnosis.",
+      "maintenance_notes": "Use a discriminating observation before the next fix. Distinguish results that support or contradict the premise from inconclusive evidence. Keep the rerunnable check with the diagnosis. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -190,7 +190,7 @@
       ]
     },
     "principle-subtract-before-you-add": {
-      "maintenance_notes": "Selectively incorporates upstream prose compression while keeping removal before construction, continual simplification, observed usage over speculation, and pruning redundant prompts and empty references. Keeps discovery metadata and Codex implicit invocation for named Harness routing.",
+      "maintenance_notes": "Selectively incorporates upstream prose compression while keeping removal before construction, continual simplification, observed usage over speculation, and pruning redundant prompts and empty references. Keeps discovery metadata and Codex implicit invocation for named Harness routing. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-13",
       "sources": [
         {
@@ -208,7 +208,7 @@
       ]
     },
     "principle-minimize-reader-load": {
-      "maintenance_notes": "Judge layers by what they hide and what callers must remember. Keep the two tracing questions and the 30-second test.",
+      "maintenance_notes": "Judge layers by what they hide and what callers must remember. Keep the two tracing questions and the 30-second test. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -226,7 +226,7 @@
       ]
     },
     "principle-outcome-oriented-execution": {
-      "maintenance_notes": "Uses the pinned Outcome-Oriented Execution SKILL.md unchanged, including planned, scoped, reversible intermediate breakage, explicit phase boundaries, focused migration checks, and full static and runtime verification at completion. Codex allows implicit invocation for name-based Harness routing.",
+      "maintenance_notes": "Uses the pinned Outcome-Oriented Execution SKILL.md unchanged, including planned, scoped, reversible intermediate breakage, explicit phase boundaries, focused migration checks, and full static and runtime verification at completion. Codex allows implicit invocation for name-based Harness routing. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-03",
       "sources": [
         {
@@ -244,7 +244,7 @@
       ]
     },
     "principle-experience-first": {
-      "maintenance_notes": "Uses the pinned Experience First SKILL.md unchanged, including justified features and controls, fewer polished features, design prototypes, attention to details, a focused core workflow, and the experience of consumers and maintainers. Codex allows implicit invocation for name-based Harness routing.",
+      "maintenance_notes": "Uses the pinned Experience First SKILL.md unchanged, including justified features and controls, fewer polished features, design prototypes, attention to details, a focused core workflow, and the experience of consumers and maintainers. Codex allows implicit invocation for name-based Harness routing. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-03",
       "sources": [
         {
@@ -262,7 +262,7 @@
       ]
     },
     "principle-exhaust-the-design-space": {
-      "maintenance_notes": "Uses the pinned Exhaust the Design Space SKILL.md unchanged, including two or three distinct prototypes or sketches, comparison before committing, and its applicability boundaries for novel interactions and design decisions. Codex allows implicit invocation for name-based Harness routing. Keeps the distinct-prototype rule and applicability exclusions instead of the upstream compression that removes them.",
+      "maintenance_notes": "Uses the pinned Exhaust the Design Space SKILL.md unchanged, including two or three distinct prototypes or sketches, comparison before committing, and its applicability boundaries for novel interactions and design decisions. Codex allows implicit invocation for name-based Harness routing. Keeps the distinct-prototype rule and applicability exclusions instead of the upstream compression that removes them. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-13",
       "sources": [
         {
@@ -280,7 +280,7 @@
       ]
     },
     "principle-build-the-lever": {
-      "maintenance_notes": "Keep the non-triviality threshold, a hand-checked first unit, rerun safety, one shared delegate contract, and the smallest reproducible tool. Drop repeated explanations.",
+      "maintenance_notes": "Keep the non-triviality threshold, a hand-checked first unit, rerun safety, one shared delegate contract, and the smallest reproducible tool. Drop repeated explanations. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -298,7 +298,7 @@
       ]
     },
     "principle-model-the-domain": {
-      "maintenance_notes": "Select a structure that removes branches or invalid states. Keep one owner for domain knowledge repeated across processing phases and preserve discovery metadata.",
+      "maintenance_notes": "Select a structure that removes branches or invalid states. Keep one owner for domain knowledge repeated across processing phases and preserve discovery metadata. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -316,7 +316,7 @@
       ]
     },
     "principle-boundary-discipline": {
-      "maintenance_notes": "Use two questions to locate parsing and pure logic. Keep domain types at public boundaries and framework dependencies in the shell.",
+      "maintenance_notes": "Use two questions to locate parsing and pure logic. Keep domain types at public boundaries and framework dependencies in the shell. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -334,7 +334,7 @@
       ]
     },
     "principle-type-system-discipline": {
-      "maintenance_notes": "Keep semantic types, parsed inputs, and schema-derived types. Use installed, language-neutral principle names for related guidance.",
+      "maintenance_notes": "Keep semantic types, parsed inputs, and schema-derived types. Use installed, language-neutral principle names for related guidance. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -352,7 +352,7 @@
       ]
     },
     "principle-make-operations-idempotent": {
-      "maintenance_notes": "Derive each action from current state and check convergence across repeated and interrupted runs. Scope the temporary-path rename example to file replacement.",
+      "maintenance_notes": "Derive each action from current state and check convergence across repeated and interrupted runs. Scope the temporary-path rename example to file replacement. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -370,7 +370,7 @@
       ]
     },
     "principle-migrate-callers-then-delete-legacy-apis": {
-      "maintenance_notes": "Adopts the short upstream migration body and applicability conditions. Keeps coordinated migration in the description and heading. Retains one behavior-preservation sentence after a paired host-model probe changed tuple returns without a requested return-contract change. The revised probe preserves them. Invocation policy remains unchanged.",
+      "maintenance_notes": "Adopts the short upstream migration body and applicability conditions. Keeps coordinated migration in the description and heading. Retains one behavior-preservation sentence after a paired host-model probe changed tuple returns without a requested return-contract change. The revised probe preserves them. Codex invocation policy remains unchanged. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-07",
       "sources": [
         {
@@ -388,7 +388,7 @@
       ]
     },
     "principle-separate-before-serializing-shared-state": {
-      "maintenance_notes": "Give independent writers their own records. Serialize structurally only when writers must share one target.",
+      "maintenance_notes": "Give independent writers their own records. Serialize structurally only when writers must share one target. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -406,7 +406,7 @@
       ]
     },
     "how": {
-      "maintenance_notes": "Answer narrow questions directly with file and line citations. Keep two to four explorers and an explainer for complex investigations. Adopt the shorter explorer prompt, retaining a single exact-citation instruction. Route supported reasoning and speed settings through Harness Subagents. Local invocation metadata, read-only work, configured role models or parent inheritance, host concurrency limits, and missing-capability reporting. Preserves local invocation policy and configured host model/tool bindings.",
+      "maintenance_notes": "Answer narrow questions directly with file and line citations. Keep two to four explorers and an explainer for complex investigations. Adopt the shorter explorer prompt, retaining a single exact-citation instruction. Route supported reasoning and speed settings through Harness Subagents. Local read-only work, configured role models or parent inheritance, host concurrency limits, and missing-capability reporting. Preserves configured host model/tool bindings. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -424,7 +424,7 @@
       ]
     },
     "why": {
-      "maintenance_notes": "Shorten the discovery description and open with the evidence requirement. Retain seven evidence categories, confidence tiers, source restrictions, contradiction reporting, and citation checks.",
+      "maintenance_notes": "Shorten the discovery description and open with the evidence requirement. Retain seven evidence categories, confidence tiers, source restrictions, contradiction reporting, and citation checks. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -442,7 +442,7 @@
       ]
     },
     "architect": {
-      "maintenance_notes": "Compare state ownership, duplicate public operations, and what callers must know. Retain five phases, independent candidate designs, the opt-in human checkpoint, design rationale, and the bundled reviewer references.",
+      "maintenance_notes": "Compare state ownership, duplicate public operations, and what callers must know. Retain five phases, independent candidate designs, the opt-in human checkpoint, design rationale, and the bundled reviewer references. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -460,7 +460,7 @@
       ]
     },
     "arena": {
-      "maintenance_notes": "Adopt current upstream compact six-phase structure, removing repeated setup, rationale, graft, and verification prose. Keep isolated candidates, hidden rubric, independent judging after candidates finish, synthesis, and verification. Keep existing invocation metadata and Codex policy files. Use configured role models or parent inheritance, optional model diversity, and host concurrency and permission limits. Map upstream reasoning and speed selection to configured role settings or host defaults. Keep three inherited candidates when no roster is configured and replace unavailable models with parent inheritance. Use an independent same-model judge when appropriate rather than requiring a different family or skipping judging for lack of diversity. Missing delegation remains an explicit review gap, not a completed independent review. Use host tools, temporary paths, optional todo tooling, and installed principle names. Preserves local invocation policy and configured host model/tool bindings.",
+      "maintenance_notes": "Adopt current upstream compact six-phase structure, removing repeated setup, rationale, graft, and verification prose. Keep isolated candidates, hidden rubric, independent judging after candidates finish, synthesis, and verification. Keep existing Codex policy files. Use configured role models or parent inheritance, optional model diversity, and host concurrency and permission limits. Map upstream reasoning and speed selection to configured role settings or host defaults. Keep three inherited candidates when no roster is configured and replace unavailable models with parent inheritance. Use an independent same-model judge when appropriate rather than requiring a different family or skipping judging for lack of diversity. Missing delegation remains an explicit review gap, not a completed independent review. Use host tools, temporary paths, optional todo tooling, and installed principle names. Preserves configured host model/tool bindings. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -496,7 +496,7 @@
       ]
     },
     "no-comments": {
-      "maintenance_notes": "Use comment-reviewer as the local role name and references/comment-reviewer.md as its prompt. Trace the symbol directly or use Why for history. Keep unproven constraints, permissions for structural replacements, and host-configured reviewer settings.",
+      "maintenance_notes": "Use comment-reviewer as the local role name and references/comment-reviewer.md as its prompt. Trace the symbol directly or use Why for history. Keep unproven constraints, permissions for structural replacements, and host-configured reviewer settings. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -515,7 +515,7 @@
       ]
     },
     "interrogate": {
-      "maintenance_notes": "Adopt Frame, Fan out, Verify, Output workflow and isolated executable repros with commands and actual versus expected output. Include working-tree changes and relevant untracked files in the default merge-base scope. Rerun findings and deduplicate by root cause; keep all verified findings rather than choose a winning reviewer. Remove all four old reviewer, rubric, code-quality, and lead-judgment reference files; retain needed contextual judgment inline. Keep existing invocation metadata and Codex policy files. Use configured role models or parent inheritance, optional model diversity, and host concurrency and permission limits. Map upstream reasoning and speed selection to configured role settings or host defaults. Accept independently traced static correctness, security, and contract defects; executable proof is preferred but is not the only admissible evidence. Separate unverified suspicions and reproduction/access gaps from verified findings; no clean-review claim when review is incomplete. Keep contextual lead judgment against actual intent, reachable inputs, surrounding code, and known constraints. Use three configured or inherited independent reviewers rather than fixed external models. Inline concise scope, isolation, and reviewer setup rather than add an Arena or in-your-own-words installation dependency. Keep target checkout and external services read-only; permit repro writes only inside assigned isolated workspaces within task permissions. Preserves local invocation policy and configured host model/tool bindings.",
+      "maintenance_notes": "Adopt Frame, Fan out, Verify, Output workflow and isolated executable repros with commands and actual versus expected output. Include working-tree changes and relevant untracked files in the default merge-base scope. Rerun findings and deduplicate by root cause; keep all verified findings rather than choose a winning reviewer. Remove all four old reviewer, rubric, code-quality, and lead-judgment reference files; retain needed contextual judgment inline. Keep existing Codex policy files. Use configured role models or parent inheritance, optional model diversity, and host concurrency and permission limits. Map upstream reasoning and speed selection to configured role settings or host defaults. Accept independently traced static correctness, security, and contract defects; executable proof is preferred but is not the only admissible evidence. Separate unverified suspicions and reproduction/access gaps from verified findings; no clean-review claim when review is incomplete. Keep contextual lead judgment against actual intent, reachable inputs, surrounding code, and known constraints. Use three configured or inherited independent reviewers rather than fixed external models. Inline concise scope, isolation, and reviewer setup rather than add an Arena or in-your-own-words installation dependency. Keep target checkout and external services read-only; permit repro writes only inside assigned isolated workspaces within task permissions. Preserves configured host model/tool bindings. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-07",
       "sources": [
         {
@@ -569,7 +569,7 @@
       ]
     },
     "create-formal-verification-skill": {
-      "maintenance_notes": "Preserves the upstream instructions and appends the upstream notice in a Markdown comment for standalone installs. For TLA+ models, generated skills refer to Statechart by name.",
+      "maintenance_notes": "Preserves the upstream instructions and appends the upstream notice in a Markdown comment for standalone installs. For TLA+ models, generated skills refer to Statechart by name. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-12-01",
       "sources": [
         {
@@ -588,7 +588,7 @@
       ]
     },
     "maintain-formal-verification-skill": {
-      "maintenance_notes": "Preserves the upstream instructions and appends the upstream notice in a Markdown comment for standalone installs.",
+      "maintenance_notes": "Preserves the upstream instructions and appends the upstream notice in a Markdown comment for standalone installs. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-12-01",
       "sources": [
         {
@@ -607,7 +607,7 @@
       ]
     },
     "create-verification-skill": {
-      "maintenance_notes": "Adapts the pinned pstack generator to create Codex project skills in .agents/skills/verify-<slug>/. Generated names use one Codex-valid slug for the directory and frontmatter. Generated verifiers include agents/openai.yaml with implicit invocation enabled for matching app-verification tasks. Replaces the unavailable maintenance command with in-place feature-map updates. The create-note example drives the n shortcut and captures each saved note's title and body from a reopened view. The search example documents Escape and page focus before keyboard search, reopens search before the empty-state query, and restores its query before capturing proof; the other example and license follow upstream.",
+      "maintenance_notes": "Adapts the pinned pstack generator to create Codex project skills in .agents/skills/verify-<slug>/. Generated names use one Codex-valid slug for the directory and frontmatter. Generated verifiers include agents/openai.yaml with implicit invocation enabled for matching app-verification tasks. Replaces the unavailable maintenance command with in-place feature-map updates. The create-note example drives the n shortcut and captures each saved note's title and body from a reopened view. The search example documents Escape and page focus before keyboard search, reopens search before the empty-state query, and restores its query before capturing proof; the other example and license follow upstream. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-13",
       "sources": [
         {
@@ -629,7 +629,7 @@
       ]
     },
     "show-me-your-work": {
-      "maintenance_notes": "Use configured reviewer reasoning and speed settings where available. Name the trail review independent review and allow a separate same-model reviewer under current user model policy. Keep existing invocation metadata and Codex policy files. Use configured role models or parent inheritance, optional model diversity, and host concurrency and permission limits. Map upstream reasoning and speed selection to configured role settings or host defaults. Keep current-run-only transcript access and prohibit scanning unrelated conversations. Keep independent review, incomplete-review reporting, append-only log history, local-by-default storage, and truthful Attention output. A same-model review is valid and is not described as cross-family review; diversity is optional. Preserves local invocation policy and configured host model/tool bindings.",
+      "maintenance_notes": "Use configured reviewer reasoning and speed settings where available. Name the trail review independent review and allow a separate same-model reviewer under current user model policy. Keep existing Codex policy files. Use configured role models or parent inheritance, optional model diversity, and host concurrency and permission limits. Map upstream reasoning and speed selection to configured role settings or host defaults. Keep current-run-only transcript access and prohibit scanning unrelated conversations. Keep independent review, incomplete-review reporting, append-only log history, local-by-default storage, and truthful Attention output. A same-model review is valid and is not described as cross-family review; diversity is optional. Preserves configured host model/tool bindings. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -649,7 +649,7 @@
       ]
     },
     "figure-it-out": {
-      "maintenance_notes": "Adopt compact phase-placement and experiment-loop wording. Route supported reasoning and speed settings through Harness Subagents. Keep broad discovery triggers, Show Me Your Work dependency, local task-plan fallback, named principle routing, and tool/permission assumptions. Preserves local invocation policy and configured host model/tool bindings.",
+      "maintenance_notes": "Adopt compact phase-placement and experiment-loop wording. Route supported reasoning and speed settings through Harness Subagents. Keep broad discovery triggers, Show Me Your Work dependency, local task-plan fallback, named principle routing, and tool/permission assumptions. Preserves configured host model/tool bindings. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -667,7 +667,7 @@
       ]
     },
     "benchmark-checklist": {
-      "maintenance_notes": "State the one-primary-number rule directly. Keep seven measurement questions, host tools and permissions, and Benchmark Checklist use in the local Perf issue and Hillclimb playbooks.",
+      "maintenance_notes": "State the one-primary-number rule directly. Keep seven measurement questions, host tools and permissions, and Benchmark Checklist use in the local Perf issue and Hillclimb playbooks. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -685,7 +685,7 @@
       ]
     },
     "principle-prove-it-works": {
-      "maintenance_notes": "Check the actual output and observation method. Keep scripted evidence visible and route durable decision trails to Show Me Your Work by name.",
+      "maintenance_notes": "Check the actual output and observation method. Keep scripted evidence visible and route durable decision trails to Show Me Your Work by name. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -703,7 +703,7 @@
       ]
     },
     "principle-fix-root-causes": {
-      "maintenance_notes": "Condense reproduction, instrumentation, and pattern-wide repair. Keep legitimate states, corrective boundary validation, and persisted-state inspection after restart.",
+      "maintenance_notes": "Condense reproduction, instrumentation, and pattern-wide repair. Keep legitimate states, corrective boundary validation, and persisted-state inspection after restart. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -721,7 +721,7 @@
       ]
     },
     "principle-sequence-verifiable-units": {
-      "maintenance_notes": "Verify each unit, including automated edits. Keep the known-good trunk baseline and order commits to demonstrate the change.",
+      "maintenance_notes": "Verify each unit, including automated edits. Keep the known-good trunk baseline and order commits to demonstrate the change. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -739,7 +739,7 @@
       ]
     },
     "principle-test-behavior-not-implementation": {
-      "maintenance_notes": "Use two imagined edits to check observable behavior and independence from internals. Keep useful tests, exact contractual error wording, external effects, and compile-time or cross-table invariants.",
+      "maintenance_notes": "Use two imagined edits to check observable behavior and independence from internals. Keep useful tests, exact contractual error wording, external effects, and compile-time or cross-table invariants. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -757,7 +757,7 @@
       ]
     },
     "principle-explain-the-number": {
-      "maintenance_notes": "Keep the decision threshold, noise floor, measured limiter, and run evidence. Resolve the performance checklist by installed name. Keep this skill scoped to measurement rather than model evaluation.",
+      "maintenance_notes": "Keep the decision threshold, noise floor, measured limiter, and run evidence. Resolve the performance checklist by installed name. Keep this skill scoped to measurement rather than model evaluation. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -775,7 +775,7 @@
       ]
     },
     "principle-guard-the-context-window": {
-      "maintenance_notes": "Preserves the pinned scope, context-cost rationale, bulky-payload isolation, summaries in the parent, frequently-used inline material, and phase scope and budget discipline. Declares host delegation limits and permissions; missing delegation uses bounded reads and reduced outputs with explicit disclosure and no false delegate claim. Codex allows implicit invocation for named Harness routing. Keeps bulky-payload isolation and frequently-used inline resources instead of the upstream compression that removes them.",
+      "maintenance_notes": "Preserves the pinned scope, context-cost rationale, bulky-payload isolation, summaries in the parent, frequently-used inline material, and phase scope and budget discipline. Declares host delegation limits and permissions; missing delegation uses bounded reads and reduced outputs with explicit disclosure and no false delegate claim. Codex allows implicit invocation for named Harness routing. Keeps bulky-payload isolation and frequently-used inline resources instead of the upstream compression that removes them. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-13",
       "sources": [
         {
@@ -793,7 +793,7 @@
       ]
     },
     "principle-never-block-on-the-human": {
-      "maintenance_notes": "Selectively incorporates upstream introductory prose compression while keeping asynchronous supervision, proceed-then-present, corrective follow-up, and human ownership of product direction. Execution stays within current task authorization and host permissions, grants no new rights, and preserves existing authorization across turns. Irreversible actions require confirmation only when authorization is missing or the host requires it. Codex allows implicit invocation for named Harness routing.",
+      "maintenance_notes": "Selectively incorporates upstream introductory prose compression while keeping asynchronous supervision, proceed-then-present, corrective follow-up, and human ownership of product direction. Execution stays within current task authorization and host permissions, grants no new rights, and preserves existing authorization across turns. Irreversible actions require confirmation only when authorization is missing or the host requires it. Codex allows implicit invocation for named Harness routing. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-13",
       "sources": [
         {
@@ -811,7 +811,7 @@
       ]
     },
     "principle-encode-lessons-in-structure": {
-      "maintenance_notes": "Preserves the pinned recurring-correction workflow, judgment-only instruction fallback, strongest feasible mechanism ordering, structural-only corollary, capture/route/close feedback loop, and anti-patterns. Replaces brain-note routing and its example with authorized task or project notes. Structural changes and notes follow current authorization and host permissions; personal-memory updates follow host and user rules and are not authorized by the principle. Codex allows implicit invocation for named Harness routing. Keeps the recurring-correction procedure, enforcement hierarchy, feedback loop, and anti-patterns instead of the upstream compression that removes them.",
+      "maintenance_notes": "Preserves the pinned recurring-correction workflow, judgment-only instruction fallback, strongest feasible mechanism ordering, structural-only corollary, capture/route/close feedback loop, and anti-patterns. Replaces brain-note routing and its example with authorized task or project notes. Structural changes and notes follow current authorization and host permissions; personal-memory updates follow host and user rules and are not authorized by the principle. Codex allows implicit invocation for named Harness routing. Keeps the recurring-correction procedure, enforcement hierarchy, feedback loop, and anti-patterns instead of the upstream compression that removes them. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-10-13",
       "sources": [
         {
@@ -829,7 +829,7 @@
       ]
     },
     "swarm": {
-      "maintenance_notes": "Adopt upstream removal of redundant opening, worker-count reminder, and duplicate aggregate/report instructions. Renumber model selection and output isolation steps and update the dispatch reference. Use configured role reasoning and speed settings where available. Keep existing invocation metadata and Codex policy files. Use configured role models or parent inheritance, optional model diversity, and host concurrency and permission limits. Map upstream reasoning and speed selection to configured role settings or host defaults. Keep portable execution environments, verified checkout SHAs, rolling scheduling within host concurrency, and honest missing-delegation reporting. Keep configured or inherited models. General diversity is optional; missing arms in an explicitly requested model race remain coverage gaps. Keep exact-SHA and measurement-method receipts, one retry for missing metadata, all proven issues, and explicit coverage gaps. Preserves local invocation policy and configured host model/tool bindings.",
+      "maintenance_notes": "Adopt upstream removal of redundant opening, worker-count reminder, and duplicate aggregate/report instructions. Renumber model selection and output isolation steps and update the dispatch reference. Use configured role reasoning and speed settings where available. Keep existing Codex policy files. Use configured role models or parent inheritance, optional model diversity, and host concurrency and permission limits. Map upstream reasoning and speed selection to configured role settings or host defaults. Keep portable execution environments, verified checkout SHAs, rolling scheduling within host concurrency, and honest missing-delegation reporting. Keep configured or inherited models. General diversity is optional; missing arms in an explicitly requested model race remain coverage gaps. Keep exact-SHA and measurement-method receipts, one retry for missing metadata, all proven issues, and explicit coverage gaps. Preserves configured host model/tool bindings. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -847,7 +847,7 @@
       ]
     },
     "wayfinder": {
-      "maintenance_notes": "Adapts Matt Pocock's Wayfinder from skills/engineering/wayfinder/ to skills/wayfinder/. The local charting step claims research tickets on the unblocked frontier before dispatch. Retains the upstream agent configuration and fresh context for each research subagent. Keeps explicit invocation, planning by default, decision-ticket types, tracker-native relationships, human participation, research delegation, and one-ticket-per-session behavior. Omits the standalone upstream LICENSE at the user's request; source attribution remains in this registry. The source assumes a host Skill tool, grilling, domain-modeling, research, prototype, setup-matt-pocock-skills, and configured tracker operations; these are not bundled or automatically installed. Harness's grill-me and Prototype playbook are not substituted.",
+      "maintenance_notes": "Adapts Matt Pocock's Wayfinder from skills/engineering/wayfinder/ to skills/wayfinder/. The local charting step claims research tickets on the unblocked frontier before dispatch. Retains the upstream agent configuration and fresh context for each research subagent. Keeps planning by default, decision-ticket types, tracker-native relationships, human participation, research delegation, and one-ticket-per-session behavior. Omits the standalone upstream LICENSE at the user's request; source attribution remains in this registry. The source assumes a host Skill tool, grilling, domain-modeling, research, prototype, setup-matt-pocock-skills, and configured tracker operations; these are not bundled or automatically installed. Harness's grill-me and Prototype playbook are not substituted. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-12-04",
       "sources": [
         {
@@ -865,7 +865,7 @@
       ]
     },
     "retro": {
-      "maintenance_notes": "Preserves Matt Pocock's Retro SKILL.md and agents/openai.yaml byte-for-byte at the pinned revision, matching the installed source. Keeps explicit invocation, the current-session default, severity-ordered environment improvements, and the source guidance on automated checks and implementation/review responsibilities. Requires a host Skill tool, writing-for-agents, session evidence, and repository access; these are documented without bundling dependencies or substituting technical-writing. Imports only the canonical runtime files, without a standalone LICENSE, consistent with the requested packaging. No instruction or behavior changes.",
+      "maintenance_notes": "Preserves Matt Pocock's Retro agents/openai.yaml byte-for-byte and SKILL.md apart from the removed invocation setting, at the pinned revision. Keeps the current-session default, severity-ordered environment improvements, and the source guidance on automated checks and implementation/review responsibilities. Requires a host Skill tool, writing-for-agents, session evidence, and repository access; these are documented without bundling dependencies or substituting technical-writing. Imports only the canonical runtime files, without a standalone LICENSE, consistent with the requested packaging. No other instruction or behavior changes. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-12-04",
       "sources": [
         {
@@ -883,7 +883,7 @@
       ]
     },
     "correct": {
-      "maintenance_notes": "Preserves the pinned upstream runtime instructions unchanged, including its workflow for turning recurring mistakes into enforced checks. Requires access to project history, review evidence, code, and checks. It may propose and make code and commit changes as the source directs; existing user authorization and host permissions still apply. Includes the upstream MIT license notice in the installed package. No upstream instruction changes.",
+      "maintenance_notes": "Preserves the pinned upstream runtime instructions unchanged, including its workflow for turning recurring mistakes into enforced checks. Requires access to project history, review evidence, code, and checks. It may propose and make code and commit changes as the source directs; existing user authorization and host permissions still apply. Includes the upstream MIT license notice in the installed package. No upstream instruction changes. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-09",
       "sources": [
         {
@@ -902,7 +902,7 @@
       ]
     },
     "blast-radius": {
-      "maintenance_notes": "Trace the change and its commits directly. Use independent Arena candidates for wide changes under configured runner and judge roles. Keep executable evidence for the safety claim.",
+      "maintenance_notes": "Trace the change and its commits directly. Use independent Arena candidates for wide changes under configured runner and judge roles. Keep executable evidence for the safety claim. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-26",
       "sources": [
         {
@@ -921,7 +921,7 @@
       ]
     },
     "maintain-verification-skill": {
-      "maintenance_notes": "Preserves the pinned upstream runtime package unchanged. Requires an existing project verification skill and feature map, host subagents, access to source, and a working app or CLI control surface. The source names a Cursor-style discovery path; no local path substitution is made. Includes the upstream MIT license notice in the installed package. No upstream instruction changes.",
+      "maintenance_notes": "Preserves the pinned upstream runtime package unchanged. Requires an existing project verification skill and feature map, host subagents, access to source, and a working app or CLI control surface. The source names a Cursor-style discovery path; no local path substitution is made. Includes the upstream MIT license notice in the installed package. No upstream instruction changes. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-11-09",
       "sources": [
         {
@@ -964,7 +964,7 @@
       "sources": []
     },
     "statechart": {
-      "maintenance_notes": "Adopt the upstream package and MIT notice. Nested diagrams show entry and exit transitions. Preserve SANY diagnostics, CRLF parsing, native Windows launch guidance, and cleanup of the spawned worker and its run directories. Resolve a supplied TLC jar from the caller's working directory before starting Java. Avoid collisions between generated modules and the model's modules. Model results still require replay against the application. Keep the upstream scripts/test corpus under tests/statechart/test and its test package.json at tests/statechart/package.json. Test imports point to the installed source layout in skills/statechart/scripts. The runtime package declares ES modules. Audit Lean proofs with the bundled extractor. Compile saved facts only in tests. Omit the upstream replay and custom extractor environment overrides from the CLI.",
+      "maintenance_notes": "Adopt the upstream package and MIT notice. Nested diagrams show entry and exit transitions. Preserve SANY diagnostics, CRLF parsing, native Windows launch guidance, and cleanup of the spawned worker and its run directories. Resolve a supplied TLC jar from the caller's working directory before starting Java. Avoid collisions between generated modules and the model's modules. Model results still require replay against the application. Keep the upstream scripts/test corpus under tests/statechart/test and its test package.json at tests/statechart/package.json. Test imports point to the installed source layout in skills/statechart/scripts. The runtime package declares ES modules. Audit Lean proofs with the bundled extractor. Compile saved facts only in tests. Omit the upstream replay and custom extractor environment overrides from the CLI. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke routed skills; Codex agents/openai.yaml files stay unchanged, and other notes here describe the skill apart from that line.",
       "reviewed_on": "2026-12-01",
       "sources": [
         {
