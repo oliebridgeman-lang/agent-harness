@@ -19,7 +19,7 @@ For explicit-only Codex skills, provide `agents/openai.yaml` with `policy.allow_
 
 The upstream `disable-model-invocation` flag alone does not declare a Codex explicit-only contract. Codex invocation intent is set independently in `agents/openai.yaml`; the routed engineering, investigation, coordination, and writing skills deliberately use a different policy from their retained upstream frontmatter. Do not require Codex's policy to be false solely because the upstream flag is true.
 
-Each active skill must have a nonempty `SKILL.md` and a matching registry entry. The checker validates runtime boundaries, source fields, and revision formats. It does not validate Codex invocation policies, verify that commits exist remotely, assess instruction quality, or test agent behavior. The installation integration test checks the intended Codex policies for Harness and its current routed skills; it is not a generic policy validator for future skills.
+Each active skill must have a nonempty `SKILL.md` and a matching registry entry. The checker validates runtime boundaries, source fields, and revision formats. It also requires every bold lowercase name in the Harness package (`**name**`, outside code) to be an owned skill or the documented external `tdd`. It does not validate Codex invocation policies, verify that commits exist remotely, assess instruction quality, or test agent behavior. The installation integration test checks the intended Codex policies for Harness and its current routed skills; it is not a generic policy validator for future skills.
 
 ## Maintain intentionally
 
