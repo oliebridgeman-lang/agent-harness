@@ -210,14 +210,34 @@ function locked(ctx, action) {
 
 function currentHead(ctx) { return git(ctx.root, ["rev-parse", "HEAD"]); }
 
+const DIRTY_REMEDY = "Commit or remove these changes. For a leftover delegate worktree, preserve its work, then remove it (see references/acceptance-record.md). Do not add ignore or exclude entries.";
+
+function dirtyMessage(prefix, entries) {
+	const shown = entries.slice(0, 3).join(", ");
+	const more = entries.length > 3 ? ` (and ${entries.length - 3} more)` : "";
+	return `${prefix}: ${shown}${more}. ${DIRTY_REMEDY}`;
+}
+
+function submoduleDirtyEntries(output) {
+	const entries = [];
+	let module = "";
+	for (const line of output.split(/\r?\n/)) {
+		const entering = /^Entering '(.*)'$/.exec(line);
+		if (entering) module = entering[1];
+		else if (line.trim()) entries.push(`${module}: ${line.trim()}`);
+	}
+	return entries;
+}
+
 function clean(ctx, head) {
 	if (currentHead(ctx) !== head) throw new Error("actual HEAD changed during execution");
 	const status = ["status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none"];
-	if (git(ctx.root, status)) throw new Error("actual worktree is dirty");
+	const dirty = git(ctx.root, status);
+	if (dirty) throw new Error(dirtyMessage("actual worktree is dirty", dirty.split(/\r?\n/).map((line) => line.trim())));
 	// Git does not propagate --ignore-submodules=none to status checks inside nested submodules.
-	if (git(ctx.root, ["submodule", "foreach", "--quiet", "--recursive", `git ${status.join(" ")}`])) {
-		throw new Error("actual worktree is dirty inside a submodule");
-	}
+	const nested = git(ctx.root, ["submodule", "foreach", "--recursive", `git ${status.join(" ")}`]);
+	const nestedEntries = submoduleDirtyEntries(nested);
+	if (nestedEntries.length) throw new Error(dirtyMessage("actual worktree is dirty inside a submodule", nestedEntries));
 	if (hash(fs.readFileSync(ctx.manifestPath)) !== ctx.manifestSha256) throw new Error("manifest changed during execution");
 }
 

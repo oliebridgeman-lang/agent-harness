@@ -183,9 +183,38 @@ else console.log(JSON.stringify({ok: true}));
         for path in (self.root / "child/tracked.txt", self.root / "child/child/tracked.txt"):
             with self.subTest(path=path):
                 path.write_text("changed")
-                self.assertIn("dirty", " ".join(self.cli("check", 1)["problems"]))
+                problems = " ".join(self.cli("check", 1)["problems"])
+                self.assertIn("actual worktree is dirty", problems)
+                self.assertIn("references/acceptance-record.md", problems)
+                if path.parent.name == "child" and path.parent.parent.name == "child":
+                    self.assertIn("inside a submodule: ", problems)
+                    self.assertIn("child/child: M tracked.txt", problems)
+                else:
+                    self.assertIn("dirty: M child.", problems)
                 path.write_text("original")
         self.assertTrue(self.cli("check")["ready"])
+
+    def test_dirty_worktree_error_names_paths_and_remedy(self):
+        self.ready()
+        for name in ("a.txt", "b.txt", "c.txt", "d.txt", "e.txt"):
+            (self.root / name).write_text("stray")
+        problems = " ".join(self.cli("check", 1)["problems"])
+        self.assertIn("actual worktree is dirty: ?? a.txt, ?? b.txt, ?? c.txt (and 2 more).", problems)
+        self.assertNotIn("d.txt", problems)
+        self.assertIn("references/acceptance-record.md", problems)
+        self.assertIn("Do not add ignore or exclude entries", problems)
+
+    def test_dirty_error_names_nested_untracked_delegate_worktree(self):
+        self.ready()
+        self.git("worktree", "add", "-q", "-b", "agent-x", ".claude/worktrees/agent-x")
+        problems = " ".join(self.cli("check", 1)["problems"])
+        self.assertIn("actual worktree is dirty: ?? .claude/worktrees/agent-x/.", problems)
+        self.assertIn("preserve its work, then remove it", problems)
+
+    def test_dirty_run_error_reaches_stdout_problems_with_path(self):
+        self.ready()
+        (self.root / "stray.txt").write_text("stray")
+        self.assertIn("actual worktree is dirty: ?? stray.txt.", " ".join(self.cli("run", 1)["problems"]))
 
     def test_changed_evidence_and_changed_declaration(self):
         report = self.ready()
