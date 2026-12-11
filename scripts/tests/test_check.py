@@ -97,7 +97,7 @@ class CheckTests(unittest.TestCase):
         path = skill / "SKILL.md"
         path.write_text(path.read_text().replace(
             '\n---\n# Example',
-            '\ndisable-model-invocation: true\nmode: true\nicon: "crown"\n'
+            '\nmode: true\nicon: "crown"\n'
             'color: "yellow"\nreminder: "Apply the selected mode."\n---\n# Example'),
             encoding="utf-8")
         self.assert_passes()
@@ -448,6 +448,30 @@ class CheckTests(unittest.TestCase):
         skill = self.add_skill()
         body = (skill / "SKILL.md").read_text(encoding="utf-8")
         (skill / "SKILL.md").write_text(body.replace('"Use for an example task."', "U" + "x" * 1023), encoding="utf-8")
+        self.assert_passes()
+
+    def test_disable_model_invocation_in_frontmatter_fails_with_file_line_and_remedy(self):
+        skill = self.add_skill()
+        path = skill / "SKILL.md"
+        original = path.read_text(encoding="utf-8")
+        for value in ("true", "false"):
+            with self.subTest(value=value):
+                path.write_text(original.replace(
+                    '\n---\n# Example', f'\ndisable-model-invocation: {value}\n---\n# Example'), encoding="utf-8")
+                result = self.run_check()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("skills/example-skill/SKILL.md:4: [model-invocation]", result.stderr)
+                self.assertIn("removes disable-model-invocation so Claude Code can model-invoke skills", result.stderr)
+                self.assertIn("Delete the line", result.stderr)
+                self.assertIn("record the decision in the registry", result.stderr)
+
+    def test_frontmatter_without_the_key_passes_and_body_mentions_are_ignored(self):
+        skill = self.add_skill()
+        path = skill / "SKILL.md"
+        self.assert_passes()
+        path.write_text(path.read_text(encoding="utf-8")
+                        + "Upstream sets disable-model-invocation: true on some skills.\n"
+                        "disable-model-invocation: true\n", encoding="utf-8")
         self.assert_passes()
 
     def test_non_utf8_text_is_scanned_and_binary_is_skipped(self):
