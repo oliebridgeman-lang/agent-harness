@@ -1,6 +1,7 @@
 """Verify cleanup advice using actual disposable Git worktrees; never delete user trees."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -58,6 +59,27 @@ class WorktreeAuditTests(unittest.TestCase):
         self.assertEqual(row["path"], str(self.worktree))
         self.assertTrue(self.worktree.exists())
         self.assertTrue(self.repo.exists())
+
+    def test_symlinked_repository_and_receipt_paths_match_and_report_canonical_paths(self):
+        link = self.root / "link"
+        try:
+            os.symlink(self.root, link, target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"symlinks unavailable: {error}")
+        lexical_repo = link / self.repo.name
+        self.receipt(path=str(link / self.worktree.name))
+        value = json.loads(self.usage.read_text())
+        value["repository"] = str(lexical_repo)
+        self.usage.write_text(json.dumps(value))
+        result = subprocess.run([sys.executable, str(SCRIPT), "--repo", str(lexical_repo),
+                                 "--base", "main", "--usage", str(self.usage)],
+                                cwd=self.root, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        row = next(row for row in report["worktrees"] if row["path"] == str(self.worktree))
+        self.assertEqual(row["bucket"], "eligible-for-confirmation")
+        self.assertEqual(report["repository"], str(self.repo))
+        self.assertFalse([row["path"] for row in report["worktrees"] if str(link) in row["path"]])
 
     def test_unknown_stale_incomplete_or_unowned_usage_is_held(self):
         self.assertIn("unknown-or-stale-usage", self.row(use_receipt=False)["reasons"])
