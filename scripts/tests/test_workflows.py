@@ -119,54 +119,58 @@ class Workflow:
 
 
 class WorkflowTests(unittest.TestCase):
-    def each(self, names=PULL_REQUEST_FILTERS):
-        for name in names:
-            with self.subTest(workflow=name):
-                yield Workflow(name)
-
     def test_pull_request_trigger_has_no_unexpected_filter(self):
-        for workflow in self.each():
-            triggers = workflow.block(workflow.need(workflow.top, "on", "the top level"))
-            pull_request = workflow.need(triggers, "pull_request", "`on:`")
-            actual = {key: workflow.values(entry) for key, entry in workflow.block(pull_request).items()}
-            self.assertEqual(pull_request[0], "", f"{workflow.name}: write `pull_request:` as a block, with filters beneath it")
-            self.assertEqual(actual, PULL_REQUEST_FILTERS[workflow.name],
-                             f"{workflow.name}: the pull_request branch/path filter narrows which PRs run this gate. "
-                             "Fix: remove the filter, or update PULL_REQUEST_FILTERS if the change is intended.")
+        for name in PULL_REQUEST_FILTERS:
+            with self.subTest(workflow=name):
+                workflow = Workflow(name)
+                triggers = workflow.block(workflow.need(workflow.top, "on", "the top level"))
+                pull_request = workflow.need(triggers, "pull_request", "`on:`")
+                actual = {key: workflow.values(entry) for key, entry in workflow.block(pull_request).items()}
+                self.assertEqual(pull_request[0], "", f"{name}: write `pull_request:` as a block, with filters beneath it")
+                self.assertEqual(actual, PULL_REQUEST_FILTERS[name],
+                                 f"{name}: the pull_request branch/path filter narrows which PRs run this gate. "
+                                 "Fix: remove the filter, or update PULL_REQUEST_FILTERS if the change is intended.")
 
     def test_no_continue_on_error(self):
-        for workflow in self.each():
-            hits = [text for _, text, _ in workflow.lines if CONTINUE_ON_ERROR.search(text)]
-            self.assertEqual(hits, [], f"{workflow.name}: `continue-on-error` lets a failing gate pass. Fix: delete the key; it accepts no value here.")
+        for name in PULL_REQUEST_FILTERS:
+            with self.subTest(workflow=name):
+                hits = [text for _, text, _ in Workflow(name).lines if CONTINUE_ON_ERROR.search(text)]
+                self.assertEqual(hits, [], f"{name}: `continue-on-error` lets a failing gate pass. Fix: delete the key; it accepts no value here.")
 
     def test_every_gate_command_runs(self):
-        for workflow in self.each(GATE_COMMANDS):
-            for job, commands in GATE_COMMANDS[workflow.name].items():
-                workflow.need(workflow.jobs(), job, "jobs")
-                for command in commands:
-                    self.assertTrue(workflow.gate_runs(job, command),
-                                    f"{workflow.name}: job `{job}` has no step that starts a line with `{command}`. Fix: restore the step.")
+        for name, jobs in GATE_COMMANDS.items():
+            with self.subTest(workflow=name):
+                workflow = Workflow(name)
+                for job, commands in jobs.items():
+                    workflow.need(workflow.jobs(), job, "jobs")
+                    for command in commands:
+                        self.assertTrue(workflow.gate_runs(job, command),
+                                        f"{name}: job `{job}` has no step that starts a line with `{command}`. Fix: restore the step.")
 
     def test_gate_commands_are_not_neutralised(self):
-        for workflow in self.each(GATE_COMMANDS):
-            for job, commands in GATE_COMMANDS[workflow.name].items():
-                for command in commands:
-                    for run in workflow.gate_runs(job, command):
-                        match = NEUTRALISED.search(run)
-                        self.assertIsNone(match, f"{workflow.name}: the step running `{command}` contains `{match and match[0].strip()}`, "
-                                          "which can hide its failure. Fix: run the command alone in its own step.")
+        for name, jobs in GATE_COMMANDS.items():
+            with self.subTest(workflow=name):
+                workflow = Workflow(name)
+                for job, commands in jobs.items():
+                    for command in commands:
+                        for run in workflow.gate_runs(job, command):
+                            match = NEUTRALISED.search(run)
+                            self.assertIsNone(match, f"{name}: the step running `{command}` contains `{match and match[0].strip()}`, "
+                                              "which can hide its failure. Fix: run the command alone in its own step.")
 
     def test_gate_jobs_and_steps_are_unconditional(self):
-        for workflow in self.each(GATE_COMMANDS):
-            for job, entries in workflow.jobs().items():
-                conditions = [("job", entries["if"])] if "if" in entries else []
-                if job in GATE_COMMANDS[workflow.name]:
-                    conditions += [("step", step["if"]) for step in workflow.steps(entries) if "if" in step]
-                for level, entry in conditions:
-                    text = workflow.scalar(entry)
-                    self.assertIsNone(STATUS_FUNCTION.search(text), f"{workflow.name}: `{job}` {level} `if: {text}` runs after a failed gate. Fix: remove the status function.")
-                    if level == "step" or workflow.name != "release.yml":
-                        self.fail(f"{workflow.name}: {level} `if: {text}` in `{job}` can skip a gate. Fix: delete the `if`.")
+        for name, gate_jobs in GATE_COMMANDS.items():
+            with self.subTest(workflow=name):
+                workflow = Workflow(name)
+                for job, entries in workflow.jobs().items():
+                    conditions = [("job", entries["if"])] if "if" in entries else []
+                    if job in gate_jobs:
+                        conditions += [("step", step["if"]) for step in workflow.steps(entries) if "if" in step]
+                    for level, entry in conditions:
+                        text = workflow.scalar(entry)
+                        self.assertIsNone(STATUS_FUNCTION.search(text), f"{name}: `{job}` {level} `if: {text}` runs after a failed gate. Fix: remove the status function.")
+                        if level == "step" or name != "release.yml":
+                            self.fail(f"{name}: {level} `if: {text}` in `{job}` can skip a gate. Fix: delete the `if`.")
 
     def test_release_waits_for_every_check_and_runs_only_on_main(self):
         workflow = Workflow("release.yml")
@@ -183,14 +187,16 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(used, path, f"release.yml: job `{name}` must call {path} so release waits for the real check. Fix: restore `uses`.")
 
     def test_top_level_permissions_are_read_only(self):
-        for workflow in self.each():
-            permissions = workflow.need(workflow.top, "permissions", "the top level")
-            granted = {key: workflow.scalar(entry).strip("'\"") for key, entry in workflow.block(permissions).items()}
-            if permissions[0]:
-                granted = {"all": permissions[0]}
-            self.assertTrue(granted, f"{workflow.name}: empty `permissions:`. Fix: list `contents: read`.")
-            writes = {key: value for key, value in granted.items() if value not in ("read", "none", "read-all", "{}")}
-            self.assertEqual(writes, {}, f"{workflow.name}: top-level permissions grant {writes}. Fix: grant write only in the job that needs it.")
+        for name in PULL_REQUEST_FILTERS:
+            with self.subTest(workflow=name):
+                workflow = Workflow(name)
+                permissions = workflow.need(workflow.top, "permissions", "the top level")
+                granted = {key: workflow.scalar(entry).strip("'\"") for key, entry in workflow.block(permissions).items()}
+                if permissions[0]:
+                    granted = {"all": permissions[0]}
+                self.assertTrue(granted, f"{name}: empty `permissions:`. Fix: list `contents: read`.")
+                writes = {key: value for key, value in granted.items() if value not in ("read", "none", "read-all", "{}")}
+                self.assertEqual(writes, {}, f"{name}: top-level permissions grant {writes}. Fix: grant write only in the job that needs it.")
 
 
 if __name__ == "__main__":
