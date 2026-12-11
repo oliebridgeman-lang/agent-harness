@@ -7,10 +7,8 @@ This fork removes `disable-model-invocation: true` from the 46 skills that carry
 Evidence labels used below:
 
 - **Observed.** Run on the stated host and version, 2026-12-11, one run per row.
-- **Documented, unverified here.** Stated in the vendor's official documentation, fetched 2026-12-11. Not run. [Sources](#sources) lists the pages.
+- **Documented, unverified here.** Stated in the vendor's official documentation, fetched 2026-12-11. Not run. The host matrix shortens this label to "Documented". [Sources](#sources) lists the pages.
 - **Unknown.** Not found in official documentation and not run.
-
-In the host matrix, "Documented" means documented, unverified here.
 
 ## Choose a tier
 
@@ -24,7 +22,7 @@ No tier makes a model follow a skill well. The tiers differ in what the host gua
 
 Tier 1 is the deterministic tier for loading a skill: the host loads the skill each time you type the command. It is not deterministic for compliance, because the model may still ignore the skill. Tier 2 is enforced for the tools its matcher names, but it can fail open when the hook errors or times out on some hosts. Tier 3 is best effort.
 
-Use tier 1 for a skill that must run. Add tier 2 when a missing skill must stop the work. Treat tier 3 as best effort.
+Use tier 1 for a skill that must run. Add tier 2 when a missing skill must stop the work.
 
 ## Prepare the project
 
@@ -38,7 +36,7 @@ Use tier 1 for a skill that must run. Add tier 2 when a missing skill must stop 
    | Cursor | `.agents/skills/` or `.cursor/skills/` (documented, unverified here) |
    | GitHub Copilot | `.agents/skills/`, `.github/skills/`, or `.claude/skills/` (documented, unverified here) |
 
-3. Confirm that no installed skill carries `disable-model-invocation: true`. An install from this fork's `main` has none. A tagged release installed from upstream has it on 46 skills. If the command prints a file name, tier 3 is closed for that skill on hosts that honor the header, and only tier 1 works for it.
+3. Confirm that no installed skill carries `disable-model-invocation: true`. An install from this fork's `main` has none. A tagged release installed from upstream keeps it (44 of 48 skills in v0.1.0). If the command prints a file name, tier 3 is closed for that skill on hosts that honor the header, and only tier 1 works for it.
 
    ```sh
    grep -l '^disable-model-invocation: true' .claude/skills/*/SKILL.md
@@ -190,7 +188,7 @@ Tier 2. Project hooks live in `.codex/hooks.json`.
 - The documentation lists no hook event for loading a skill. Whether a hook can see that a skill loaded is unknown, so the gate above has no documented trigger on this host. Gate on a condition you can observe, or use tier 1.
 - The documentation does not state what happens when a local command hook crashes or times out. Treat it as unknown. It states that an unsupported `PreToolUse` output field is reported and the tool call continues.
 
-Tier 3. A skill is available to the model unless its `agents/openai.yaml` sets `policy.allow_implicit_invocation: false`. In this repository 39 skills set `true`, four set `false` (`harness`, `retro`, `wayfinder`, and `create-verification-skill`), and `grill-me` sets neither. The Codex page does not mention `disable-model-invocation`. Codex gives the model a skill list limited to 2% of the context window, or 8,000 characters when the window is unknown. It shortens descriptions first and may omit skills with a warning. A collection of 53 skills can reach that limit.
+Tier 3. A skill is available to the model unless its `agents/openai.yaml` sets `policy.allow_implicit_invocation: false`. In this repository 39 skills set `true`, four set `false` (`harness`, `retro`, `wayfinder`, and `create-verification-skill`), and `grill-me` sets neither. Nine skills have no `agents/openai.yaml`, so they also default to implicit invocation. The Codex page does not mention `disable-model-invocation`. Codex gives the model a skill list limited to 2% of the context window, or 8,000 characters when the window is unknown. It shortens descriptions first and may omit skills with a warning. A collection of 53 skills can reach that limit.
 
 Instructions. Codex reads `AGENTS.md` up to 32 KiB, concatenated from the project root down to the working directory.
 
