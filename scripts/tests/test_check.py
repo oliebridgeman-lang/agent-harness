@@ -254,6 +254,14 @@ class CheckTests(unittest.TestCase):
         self.add_harness(playbook="```\n**nonexistent-skill**\n```\nInline `**other-skill**` too.\n")
         self.assert_passes()
 
+    def test_typo_inside_a_markdown_fence_fails(self):
+        self.add_harness(playbook="```markdown\n- [ ] Read the **swarmm** skill.\n```\n")
+        self.assert_fails("skills/harness/playbooks/bug-fix.md:4: **swarmm** is not an owned skill")
+
+    def test_typo_inside_a_python_fence_is_ignored(self):
+        self.add_harness(playbook="```python\nprint('**swarmm**')\n```\n")
+        self.assert_passes()
+
     def test_bold_names_outside_the_harness_package_are_not_checked(self):
         skill = self.add_skill()
         with (skill / "SKILL.md").open("a", encoding="utf-8") as file:
@@ -268,7 +276,7 @@ class CheckTests(unittest.TestCase):
                 "````markdown\n**three** [d](z.md)\n```\n**four**\n````\n"
                 "~~~\n**five**\n~~~\n**six** [e](../w.md#part)\n")
         self.assertEqual(list(module.markdown_tokens(text)), [
-            (1, "bold", "one"), (1, "link", "x.md"), (10, "bold", "six"), (10, "link", "../w.md#part")])
+            (1, "bold", "one"), (1, "link", "x.md"), (3, "bold", "three"), (5, "bold", "four"), (10, "bold", "six"), (10, "link", "../w.md#part")])
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ BOOLEAN_FIELDS = {"disable-model-invocation", "mode"}
 STRING_FIELDS = {"argument-hint", "icon", "color", "reminder"}
 # Skills Harness routes to that this repository does not own; docs/installation.md must document each.
 EXTERNAL_SKILLS = ("tdd",)
-FENCE = re.compile(r"\s{0,3}(`{3,}|~{3,})")
+FENCE = re.compile(r"\s{0,3}(`{3,}|~{3,})\s*([^\s`]*)")
 INLINE_CODE = re.compile(r"(`+).+?\1")
 BOLD_TOKEN = re.compile(r"\*\*([a-z][a-z0-9-]+)\*\*")
 LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")
@@ -45,23 +45,25 @@ def check_text(path):
 def markdown_tokens(text):
     """Yield (line, kind, value) for bold lowercase tokens and relative link targets.
 
-    Fenced code blocks and inline code spans are skipped. kind is "bold" or "link".
+    Inline code spans and fenced code blocks are skipped, except that markdown fences
+    (prose templates) still yield bold tokens, not links. kind is "bold" or "link".
     """
-    fence = None
+    fence = prose = None
     for number, line in enumerate(text.splitlines(), 1):
         marker = FENCE.match(line)
         if fence:
             if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) \
                     and not line.strip().strip(fence[0]):
                 fence = None
-            continue
-        if marker:
-            fence = marker[1]
+                continue
+        elif marker:
+            fence, prose = marker[1], marker[2].lower() in ("markdown", "md")
             continue
         line = INLINE_CODE.sub(" ", line)
         for match in BOLD_TOKEN.finditer(line):
-            yield number, "bold", match[1]
-        for match in LINK_TARGET.finditer(line):
+            if not fence or prose:
+                yield number, "bold", match[1]
+        for match in (() if fence else LINK_TARGET.finditer(line)):
             target = match[1]
             if not (target.startswith(("#", "/")) or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target)):
                 yield number, "link", target
