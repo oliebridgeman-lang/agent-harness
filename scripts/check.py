@@ -16,6 +16,12 @@ COMMIT = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})")
 HEADER = re.compile(r'\A---\nname: ([^\n]+)\ndescription: ([^\n]+)\n((?:[a-z][a-z-]*: [^\n]+\n)*)---\n')
 BOOLEAN_FIELDS = {"disable-model-invocation", "mode"}
 STRING_FIELDS = {"argument-hint", "icon", "color", "reminder"}
+# Skills Harness routes to that this repository does not own; docs/installation.md must document each.
+EXTERNAL_SKILLS = ("tdd",)
+FENCE = re.compile(r"\s{0,3}(`{3,}|~{3,})")
+INLINE_CODE = re.compile(r"(`+).+?\1")
+BOLD_TOKEN = re.compile(r"\*\*([a-z][a-z0-9-]+)\*\*")
+LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")
 
 
 def nonempty(value):
@@ -34,6 +40,59 @@ def check_text(path):
         return text, [] if text.strip() else [f"{path.name} must not be empty"]
     except (OSError, UnicodeError) as exc:
         return "", [f"cannot read {path.name}: {exc}"]
+
+
+def markdown_tokens(text):
+    """Yield (line, kind, value) for bold lowercase tokens and relative link targets.
+
+    Fenced code blocks and inline code spans are skipped. kind is "bold" or "link".
+    """
+    fence = None
+    for number, line in enumerate(text.splitlines(), 1):
+        marker = FENCE.match(line)
+        if fence:
+            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) \
+                    and not line.strip().strip(fence[0]):
+                fence = None
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        line = INLINE_CODE.sub(" ", line)
+        for match in BOLD_TOKEN.finditer(line):
+            yield number, "bold", match[1]
+        for match in LINK_TARGET.finditer(line):
+            target = match[1]
+            if not (target.startswith(("#", "/")) or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target)):
+                yield number, "link", target
+
+
+def check_routing(root, owned):
+    """Every bold skill name in the Harness package must resolve to an owned or documented skill."""
+    package = root / "skills" / "harness"
+    if not package.is_dir():
+        return []
+    errors = []
+    for path in sorted(package.rglob("*.md")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            errors.append(f"cannot read {path.relative_to(root).as_posix()}: {exc}")
+            continue
+        for line, kind, value in markdown_tokens(text):
+            if kind == "bold" and value not in owned and value not in EXTERNAL_SKILLS:
+                errors.append(
+                    f"{path.relative_to(root).as_posix()}:{line}: **{value}** is not an owned skill. "
+                    "Make it an owned skill, add it to EXTERNAL_SKILLS in scripts/check.py and document it "
+                    "in docs/installation.md, or change the emphasis (single asterisks or plain text)")
+    try:
+        guide = (root / "docs" / "installation.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        guide = ""
+    for name in EXTERNAL_SKILLS:
+        if f"`{name}`" not in guide:
+            errors.append(f"external skill {name} must be mentioned in backticks in docs/installation.md")
+    return errors
 
 
 def check_skill(skill):
@@ -185,6 +244,7 @@ def main():
             failures.extend(f"{entry.name}: {error}" for error in check_skill(entry))
             if entry.name not in index:
                 failures.append(f"{entry.name}: missing registry entry")
+    failures.extend(check_routing(root, names))
     for name, record in index.items():
         if not NAME.fullmatch(name):
             failures.append(f"registry key {name!r} must be lowercase kebab-case")

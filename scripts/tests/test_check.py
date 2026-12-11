@@ -1,6 +1,7 @@
 """Exercise runtime/maintenance boundaries using temporary harness repositories."""
 
 from datetime import date
+import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -201,6 +202,73 @@ class CheckTests(unittest.TestCase):
         self.add_skill([source])
         self.assert_fails("repository must be an HTTP(S) URL")
         self.assert_fails("paths must be a nonempty list")
+
+    def add_harness(self, body="", playbook=""):
+        self.add_skill()
+        harness = self.root / "skills/harness"
+        (harness / "playbooks").mkdir(parents=True)
+        (harness / "SKILL.md").write_text(
+            '---\nname: harness\ndescription: "Use for the working mode."\n---\n'
+            "# Harness\nRoute to **example-skill** or **tdd** when needed.\n" + body, encoding="utf-8",
+        )
+        (harness / "playbooks/bug-fix.md").write_text("# Bug fix\nUse **tdd** first.\n" + playbook, encoding="utf-8")
+        self.index["skills"]["harness"] = dict(self.index["skills"]["example-skill"])
+        self.write_index()
+        (self.root / "docs").mkdir()
+        (self.root / "docs/installation.md").write_text("Bug fix can use a separate `tdd` skill.\n", encoding="utf-8")
+
+    def test_harness_routing_names_that_resolve_pass(self):
+        self.add_harness()
+        self.assert_passes()
+
+    def test_unknown_bold_name_in_skill_fails(self):
+        self.add_harness(body="Use **nonexistent-skill** here.\n")
+        self.assert_fails("skills/harness/SKILL.md:7: **nonexistent-skill** is not an owned skill")
+
+    def test_unknown_bold_name_in_playbook_fails(self):
+        self.add_harness(playbook="Use **nonexistent-skill** here.\n")
+        self.assert_fails("skills/harness/playbooks/bug-fix.md:3: **nonexistent-skill**")
+
+    def test_typo_of_owned_name_fails(self):
+        self.add_harness(body="See **example-skil**.\n")
+        self.assert_fails("**example-skil**")
+
+    def test_lowercase_emphasis_fails_and_names_the_remedies(self):
+        self.add_harness(playbook="Do **not** skip it.\n")
+        result = self.run_check()
+        self.assertNotEqual(result.returncode, 0)
+        for text in ("**not** is not an owned skill", "Make it an owned skill", "EXTERNAL_SKILLS",
+                     "docs/installation.md", "single asterisks or plain text"):
+            self.assertIn(text, result.stderr)
+
+    def test_capitalised_and_single_asterisk_emphasis_pass(self):
+        self.add_harness(playbook="Do **Not** skip it. Do *not* skip it. Do **not.** skip it.\n")
+        self.assert_passes()
+
+    def test_documented_external_name_must_stay_documented(self):
+        self.add_harness()
+        (self.root / "docs/installation.md").write_text("Nothing about it.\n", encoding="utf-8")
+        self.assert_fails("external skill tdd must be mentioned in backticks in docs/installation.md")
+
+    def test_bold_names_in_code_are_ignored(self):
+        self.add_harness(playbook="```\n**nonexistent-skill**\n```\nInline `**other-skill**` too.\n")
+        self.assert_passes()
+
+    def test_bold_names_outside_the_harness_package_are_not_checked(self):
+        skill = self.add_skill()
+        with (skill / "SKILL.md").open("a", encoding="utf-8") as file:
+            file.write("Do **not** skip it.\n")
+        self.assert_passes()
+
+    def test_markdown_tokens_skips_code_and_yields_relative_links(self):
+        spec = importlib.util.spec_from_file_location("check_module", CHECKER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        text = ("**one** and `**two**` [a](x.md) [b](https://example.com/y.md) [c](#top)\n"
+                "````markdown\n**three** [d](z.md)\n```\n**four**\n````\n"
+                "~~~\n**five**\n~~~\n**six** [e](../w.md#part)\n")
+        self.assertEqual(list(module.markdown_tokens(text)), [
+            (1, "bold", "one"), (1, "link", "x.md"), (10, "bold", "six"), (10, "link", "../w.md#part")])
 
 
 if __name__ == "__main__":
