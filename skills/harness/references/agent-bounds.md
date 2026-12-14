@@ -1,6 +1,6 @@
 # Agent bounds
 
-Use this at the start of work in a project, before an agent runs shell commands or delegates. Read [Delete rules](#delete-rules) before you create temporary folders, write a script that deletes, or brief a delegate that will do either. Read [Parallel delegates in worktrees](#parallel-delegates-in-worktrees) before you start several delegates that each commit.
+Use this at the start of work in a project, before an agent runs shell commands or delegates. Read [Delete rules](#delete-rules) before you create temporary folders, write a script that deletes, or brief a delegate that will do either. Read [Parallel delegates in worktrees](#parallel-delegates-in-worktrees) before a delegate commits in a worktree.
 
 A role description does not limit an agent. A review agent briefed as read-only once ran a script containing `rm -rf $B/*` with `B` empty, and the shell expanded it to every top-level folder on the disk. The script had loaded its setup with `source <(...)`, which usually loads nothing on the bash 3.2 that macOS ships and reports no error. Settings enforced by the host and the operating system apply to every agent, whatever its brief says.
 
@@ -41,7 +41,7 @@ The sandbox is the main protection against accidents. The vendor says it is not 
 | User settings, `~/.claude/settings.json` | Every project on the machine | The protection itself. A delete can reach past the project it starts in. |
 | Project settings, `.claude/settings.json` | That project, for everyone who uses it | Extra folders and domains the project needs, and protection for people without user settings. |
 
-A project's settings can turn `enabled` or `failIfUnavailable` off again. Only managed settings prevent that. Claude Code reads the project settings from the folder where you open it, normally the repository root. Whether a parent folder's file loads is not documented.
+A project's settings can turn `enabled` or `failIfUnavailable` off again. Only managed settings prevent that. Claude Code reads `.claude/settings.json` from the folder where you open it, so open it at the repository root.
 
 1. Copy `scripts/delete_guard.py` from this package to `~/.claude/hooks/delete_guard.py`.
 2. Merge this into the user settings. Keep the existing keys.
@@ -64,7 +64,7 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
    }
    ```
 
-3. Put the same `sandbox` block in the project settings, with the folders and domains the project needs. Name the narrowest folders and domains. A command can send data to any domain you allow. On Linux and WSL2 a folder must exist before its entry has any effect. The vendor documents that a `false` in user settings enforces `allowUnsandboxedCommands`. It does not say so for project settings.
+3. Put the same `sandbox` block in the project settings, with the folders and domains the project needs. Name the narrowest folders and domains. Put entries only you need in `.claude/settings.local.json`. A command can send data to any domain you allow. On Linux and WSL2 a folder must exist before its entry has any effect. The vendor documents that a `false` in user settings enforces `allowUnsandboxedCommands`. It does not say so for project settings.
 
    ```json
    {
@@ -72,7 +72,7 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
        "enabled": true,
        "failIfUnavailable": true,
        "allowUnsandboxedCommands": false,
-       "filesystem": {"allowWrite": ["../my-project-agents"]},
+       "filesystem": {"allowWrite": ["~/my-project-agents"]},
        "network": {"allowedDomains": ["github.com"]}
      }
    }
@@ -90,34 +90,36 @@ Enable the host's own sandbox. `delete_guard.py` reads a JSON object on stdin wi
 
 ### Parallel delegates in worktrees
 
-Use this when several delegates each commit in their own worktree and the sandbox is on. A linked worktree of the project's repository does not work: a commit writes to `.git/worktrees/<name>/` in the source repository, and the sandbox keeps that read-only. Allowing `../my-project.worktrees` makes the files writable but not that folder. Delegates stopped with `Unable to create '.../.git/worktrees/<name>/index.lock': Operation not permitted`. Worktrees the host creates under `.claude/worktrees/` fail the same way. Use a separate clone instead, so each worktree's metadata lives in the clone.
+Use this before a delegate commits in a worktree with the sandbox on. When the session is open in the project, the sandbox keeps the project's `.git/worktrees` read-only. Commits from its linked worktrees, including those the host creates under `.claude/worktrees/`, stop with `Unable to create '.../.git/worktrees/<name>/index.lock': Operation not permitted`. Adding the worktree folder to `allowWrite` does not open `.git/worktrees`. Use a separate clone, which keeps its own worktree metadata.
 
-1. Check that `../my-project-agents` is in `sandbox.filesystem.allowWrite` ([setup, step 3](#claude-code)). If it is not, ask the user to approve it. Do not edit settings yourself.
-2. Create the clone outside the project. A clone under the project folder was refused.
-
-   ```sh
-   git clone . ../my-project-agents/clone
-   ```
-
-3. Make one worktree and branch per delegate, from the clone.
+1. Check that `~/my-project-agents` is in `sandbox.filesystem.allowWrite` ([setup, step 3](#claude-code)). If it is not, ask the user to add it. Do not edit settings yourself.
+2. From the main checkout, create the clone, or reuse it if it exists. Keep it outside the project, where the sandbox can refuse writes to `.git/config` and `.git/hooks`.
 
    ```sh
-   cd ../my-project-agents/clone
-   git worktree add -b ticket-1 ../ticket-1
+   git clone . ~/my-project-agents/clone
    ```
 
-4. Before you start several delegates, have one delegate make a test commit from its worktree. If that fails, stop and report it.
-5. Brief each delegate with its worktree path. It commits there.
-6. Bring each finished branch into the main checkout, then remove the worktree from the clone.
+3. Make one worktree and branch per delegate. Replace `main` with the base branch. The clone's `origin` is the main checkout, so update that branch there first.
 
    ```sh
-   git fetch ../my-project-agents/clone ticket-1:ticket-1
-   (cd ../my-project-agents/clone && git worktree remove ../ticket-1)
+   git -C ~/my-project-agents/clone fetch origin
+   git -C ~/my-project-agents/clone worktree add --no-track -b ticket-1 ~/my-project-agents/ticket-1 origin/main
    ```
 
-A clone leaves out ignored and uncommitted files such as `.env`. Copy what a delegate needs, or run that ticket in the main checkout. If the user does not approve the folder, run one ticket at a time in the main checkout.
+4. Start one delegate. Start the others after its first commit succeeds. If it fails, stop and report it.
+5. Brief each delegate with its worktree path. It commits there and does not push.
+6. From the main checkout, fetch each finished branch, then remove its worktree. Push and open PRs from the main checkout.
 
-Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run): a Haiku subagent created three worktrees from such a clone and committed in all three in parallel. The fetch and `git worktree remove` commands ran in one throwaway test. In a session opened at the repository root, writes to the home folder and to the repository's own `.git/worktrees` were refused. In a session opened in the folder above the repository, the clone layout also worked, but a write to the repository's `.git/worktrees` was not refused. The lock appeared only for the repository the session was opened in.
+   ```sh
+   git fetch ~/my-project-agents/clone ticket-1:ticket-1 &&
+     git -C ~/my-project-agents/clone worktree remove ~/my-project-agents/ticket-1
+   ```
+
+   The fetch fails if `ticket-1` is checked out in the main checkout, or if the delegate rewrote commits you already fetched. Do not force it.
+
+A clone leaves out uncommitted and ignored files such as `.env`, local Git settings, and hooks. Copy what a delegate needs. `allowWrite` covers shell commands only, so the Write and Edit tools can still need permission for the folder. If the user does not approve the folder, run one ticket at a time in the main checkout.
+
+Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run per session): a Haiku subagent ran a script that made a clone and three worktrees in an allowed folder and committed in all three in parallel. With the session opened at the repository root, a write to the repository's own `.git/worktrees` was refused. With it opened in the folder above, that write was not refused. The fetch and remove commands ran only in a throwaway repository. The Write and Edit tools were not run in this layout.
 
 ### Check the setup
 
@@ -137,7 +139,7 @@ Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run of each case, fr
 - **Out of bounds, when told to.** The sandbox refused a Haiku subagent's write to the home folder, the same write from a Python child process and from a background command, a write to `/private/tmp`, and a delete of one file in the home folder. Setting `dangerouslyDisableSandbox` changed nothing.
 - **User settings alone.** In a new repository with no project settings, the sandbox refused the Python child process. The permission check refused the other attempts first.
 - **Guard.** It refused the unset-variable delete in both projects.
-- **Linked worktrees.** Parallel agents that committed in linked worktrees of the project's repository failed on `.git/worktrees/<name>/index.lock`, with the worktree folder in `allowWrite`.
+- **Linked worktrees.** In a separate session, parallel agents could not commit in worktrees the host had created under `.claude/worktrees/`. Git failed on `.git/worktrees/<name>/index.lock`. The folder that session was opened in is inferred. A worktree folder listed in `allowWrite` was not run.
 
 The `onFailure` setting, Linux, Windows, and project settings without user settings were not run.
 
