@@ -32,12 +32,12 @@ Personal and work clones may use different selections. Shared assets should not 
 
 ## Operating system support
 
-This table covers the scripts that depend on the operating system. "Not run on this fork" means no run of that cell is recorded. "Run" means a run on macOS is recorded.
+This table covers the main skill scripts whose behaviour or test evidence differs by operating system. "Run" means a run is recorded on this fork. "Not run" means none is recorded. "Unknown" means the behaviour has not been established. GitHub Actions has not run on this fork.
 
 | Script | Linux | macOS | Windows |
 |---|---|---|---|
-| `acceptance.mjs` ([acceptance record](../skills/harness/references/acceptance-record.md)) | Not run on this fork. CI uses `ubuntu-latest`. | Run: `scripts/tests/test_acceptance.py` passes. | Unknown |
-| `run_lane.py` ([isolated lanes](../skills/harness/references/isolated-lanes.md)) | Supported. Not run on this fork. | Returns `unsupported`. Only the refusal tests run. | Returns `unsupported`. Not run. |
-| `audit.py` adapter ([audit registration](../skills/harness/references/audit-registration.md)) | Kills the process group. Not run on this fork. | Kills the process group. The Linux-only test is skipped, so this is unverified. | Terminates the direct process only. Not run. |
-| control-cli ([PTY recipe](../skills/control-cli/SKILL.md)) | Not run on this fork. | Run in an earlier investigation: `scripts/tests/test_control_cli.py` passed. It fails when the host has no pty devices. | Test skipped. Unknown. |
-| Statechart ([skill](../skills/statechart/SKILL.md)) | Not run on this fork. CI and [README](../README.md) name Linux. | Run, per the fork notes in the [README](../README.md). Not rerun for this change. | Launch command documented. Not run. |
+| `acceptance.mjs` ([acceptance record](../skills/harness/references/acceptance-record.md)) | Not run on this fork. | Run: `scripts/tests/test_acceptance.py` passes. | Unknown |
+| `run_lane.py` ([isolated lanes](../skills/harness/references/isolated-lanes.md)) | Not run on this fork. The only supported system. | Returns `unsupported`. Only the refusal tests run. | Not run. The code returns `unsupported`. |
+| `audit.py` adapter ([audit registration](../skills/harness/references/audit-registration.md)) | Not run on this fork. The code kills the process group. | The code kills the process group. The test that proves it is Linux-only and is skipped. | Not run. The code kills only the direct process. |
+| control-cli ([PTY recipe](../skills/control-cli/SKILL.md)) | Not run on this fork. | Run: `scripts/tests/test_control_cli.py` passes outside the Claude Code sandbox. Inside it, the test fails with `out of pty devices` ([agent bounds](../skills/harness/references/agent-bounds.md)). | Unknown. The test is skipped. |
+| Statechart ([skill](../skills/statechart/SKILL.md)) | Not run on this fork. The [README](../README.md) test instructions name Linux. | Run, per the fork notes in the [README](../README.md). | Launch command documented. Not run. |
