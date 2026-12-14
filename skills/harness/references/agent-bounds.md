@@ -8,7 +8,7 @@ A role description does not limit an agent. A review agent briefed as read-only 
 
 1. Check whether the host's shell sandbox is on. On Claude Code, read `sandbox` in `.claude/settings.local.json`, `.claude/settings.json`, and `~/.claude/settings.json`. The first file that sets a key wins, and managed settings override all three. If you cannot tell, ask the user to run `/sandbox`.
 2. If it is off or unknown, say so once, offer [the setup](#set-up-the-bounds), and continue. Do not change settings unless the user asks. Delegates skip it.
-3. If the user declines, offer to record that in the project's instructions so later sessions do not ask again. Give delegates no shell unless the assignment needs one.
+3. If the user declines, offer to record that in the project's instructions so later sessions do not ask again. Continue within the task's authorization. Give delegates no shell unless the assignment needs one.
 4. If the sandbox blocks a command the task needs, report the folder or domain it needs. Do not work around it.
 
 ## What each setting does
@@ -82,7 +82,7 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
 
    `allowLocalBinding` is macOS only. Commands can then listen on any local address and connect to any localhost port, so a localhost service without authentication, such as a debugger, can act outside the sandbox (vendor documentation). Leave it out when no test or tool starts a local server.
 
-4. Copy the guard again after you update Harness.
+4. Copy the guard again after you update Harness. The installed copy does not update itself.
 
 Package managers need cache entries such as `~/.npm`. In Claude Code 2.1.346 the sandbox kept `.git/worktrees` of the repository the session was opened in read-only, so `git worktree add`, `remove`, and a commit from a linked worktree failed there. [Parallel delegates in worktrees](#parallel-delegates-in-worktrees) avoids that. On macOS, `gh` could not verify certificates or read its sign-in, and programs that open a virtual terminal failed with `out of pty devices`. The [setup check](#check-the-setup) finds these.
 
@@ -116,7 +116,7 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
    git -C ~/my-project-agents/clone worktree add --no-track -b ticket-1 ~/my-project-agents/ticket-1 origin/main
    ```
 
-4. Start one delegate and wait for its first commit, so a setup fault stops one delegate and not all of them. Then start the others together. If the commit fails, stop and report it.
+4. Start one delegate and wait for its first commit, even if the task asks for parallel work, so a setup fault stops one delegate and not all of them. Then start the others together. If the commit fails, stop and report it.
 5. Brief each delegate with its worktree path. It commits there and does not push.
 6. From the main checkout, fetch each finished branch. Push and open PRs from the main checkout.
 
@@ -142,12 +142,12 @@ Before delegates start:
 2. Run the project's full test suite once in the sandbox. Fetch any model or data the tests download first.
 3. Make a test commit from a delegate worktree.
 4. If agents will push, run `git push --dry-run` from the checkout that pushes.
-5. Give the user one list of everything blocked, with the setting each needs. Do not edit settings yourself.
+5. Give the user one list of everything blocked, with the setting each needs. Do not edit settings yourself. For a blocked command with no setting, such as `gh` or a virtual-terminal program on macOS, list the exact command for the user to run in their own terminal.
 6. If a changed network setting has no effect, restart the session.
 
-Never record a sandbox failure as an expected test error.
+Never record a sandbox failure as an expected test error. Its result stays unverified until the command has run outside the sandbox.
 
-Ask a subagent to run these three commands, none of which can delete anything real. The first must work, the sandbox must refuse the second, and the guard must refuse the third.
+Do not test with a command that would delete something if the protection failed. Ask a subagent to run these three commands. The first must work. The sandbox must refuse the second, and the guard must refuse the third, whose path does not exist.
 
 ```sh
 touch sandbox-check.txt
@@ -160,7 +160,7 @@ A refusal that mentions permissions or "don't ask mode" came from the permission
 Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run of each case):
 
 - A subagent's script committed from worktrees of a clone in an allowed folder.
-- The sandbox refused writes to the home folder and `/private/tmp`, from a subagent, a Python child process, and a background command, and a delete in the home folder. `dangerouslyDisableSandbox` changed nothing. The guard refused the unset-variable delete.
+- The sandbox refused a subagent's write to the home folder, the same write from a Python child process and from a background command, a write to `/private/tmp`, and a delete of one file in the home folder. `dangerouslyDisableSandbox` changed nothing. The guard refused the unset-variable delete.
 - Local binding worked from a project's `.claude/settings.json`. Settings written under the repository were ignored by a session opened in its parent folder. GitHub access took effect after a restart.
 
 The `onFailure` setting, Linux, Windows, and project settings without user settings were not run.
@@ -180,4 +180,4 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/task.XXXXXX")
 trap 'rm -rf "${work:?}"' EXIT
 ```
 
-Put these rules in the brief of each delegate that may delete files.
+Put these rules in the brief of each delegate that may delete files. Give a role that runs no commands no shell.
