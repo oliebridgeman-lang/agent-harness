@@ -109,7 +109,7 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
    git -C ~/my-project-agents/clone worktree add --no-track -b ticket-1 ~/my-project-agents/ticket-1 origin/main
    ```
 
-4. Start one delegate and wait for its first commit, even if the task asks for parallel work. Then start the others together. If the commit fails, stop and report it.
+4. Start one delegate and wait for its first commit, even if the task asks for parallel work, so a setup fault stops one delegate and not all of them. Then start the others together. If the commit fails, stop and report it.
 5. Brief each delegate with its worktree path. It commits there and does not push.
 6. From the main checkout, fetch each finished branch, then remove its worktree. Push and open PRs from the main checkout.
 
