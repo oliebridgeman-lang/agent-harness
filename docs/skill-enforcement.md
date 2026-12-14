@@ -12,7 +12,7 @@ Evidence labels used below:
 
 ## Choose a tier
 
-To stop destructive shell commands, see [Delete safety](../skills/harness/references/delete-safety.md).
+To limit what shell commands can change, see [Agent bounds](../skills/harness/references/agent-bounds.md).
 
 No tier makes a model follow a skill well. The tiers differ in what the host guarantees before the model starts.
 

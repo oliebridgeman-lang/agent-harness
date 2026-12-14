@@ -27,7 +27,8 @@ Use the [playbook list](#playbooks) to select the workflow. Apply these rules th
 - Writing or auditing a decision trail → the **show-me-your-work** skill. Let it own the log format.
 - Before committing code changes for a PR → the **deslop** skill.
 - Before submitting code changes for PR review → the **no-comments** skill.
-- Creating temporary folders, deleting recursively, or briefing a delegate that may do either → [delete safety](references/delete-safety.md). Delete only what this task created, and write each variable in the path as `${NAME:?}`.
+- Starting work in a project, before shell commands or delegation → check that the host's shell sandbox is on, per [agent bounds](references/agent-bounds.md). If it is off or unknown, tell the user once and offer the setup. Do not change settings unasked.
+- Creating temporary folders, deleting recursively, or briefing a delegate that may do either → the [delete rules](references/agent-bounds.md#delete-rules). Delete only what this task created, and write each variable in the path as `${NAME:?}`.
 - Parallel coverage, an agent race, or an explicit swarm request → the **swarm** skill.
 - Before tool work → a brief statement of the intended action and any consequential assumption.
 - Missing a routed skill → report its name and continue with Harness's own communication rules. Do not claim the missing skill was applied. The separate skills are available from [agent-harness](https://github.com/oliebridgeman-lang/agent-harness). A source link is not an installed skill; fetching or installing it requires task authorization.

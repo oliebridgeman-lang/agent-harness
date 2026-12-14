@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -42,8 +43,9 @@ class DeleteGuardTests(unittest.TestCase):
 
     def test_refuses_paths_that_widen_when_a_variable_is_empty(self):
         self.assert_refused([
-            "rm -rf $B/*", 'rm -rf "$B"/*', 'rm -rf "$B/"*', "rm -rf ${B}/cache", "rm -rf ${B:-}/x/y",
-            "rm -rf $(dirname $X)/*", "rm -fr -- $A$B/x", "rm -r $1/*", "rm -rf $B*", "rm --recursive $TMPDIR/x",
+            "rm -rf $B/*", 'rm -rf "$B"/*', 'rm -rf "$B/"*', "rm -rf ${B}/usr", "rm -rf ${B:-}/tmp/y",
+            "rm -rf $(dirname $X)/*", "rm -fr -- $A$B/etc", "rm -r $1/*", "rm -rf $B*", "rm --recursive $X/var/x", "rm -rf $B/",
+            'rm -rf "$(dirname "$(which x)")"/*', 'rm -rf "${B:-${C}}"/*', "rm -rf 2>/dev/null $B/*",
             "rm -rf good $B/*", "rm -rf \\\n  $B/*",
         ])
 
@@ -62,6 +64,7 @@ class DeleteGuardTests(unittest.TestCase):
             "true && rm -rf /*", "if x; then rm -rf /*; fi", "(rm -rf /*)", "bash -c 'rm -rf /*'",
             'sh -c "rm -rf $B/*"', "eval 'rm -rf /*'", "find / -delete", "find $B/ -delete",
             "find ~ -type f -exec rm {} +", "echo ok\nrm -rf /*",
+            "trap 'rm -rf $B/*' EXIT", "timeout 10 rm -rf /*", "nice -n 5 rm -rf /*", "sudo -u root rm -rf /*", "find -delete",
         ])
 
     def test_allows_deleting_a_named_task_folder(self):
@@ -69,7 +72,10 @@ class DeleteGuardTests(unittest.TestCase):
             "rm -rf build", "rm -rf ./node_modules dist", "rm -rf /tmp/task-123", "rm -rf /private/tmp/task/*",
             'rm -rf "${WORK:?}"/*', 'rm -rf "${WORK:?not set}/cache"', 'rm -rf "$WORK"', "rm -rf build/*",
             "rm -rf ../other/build", "rm -rf ~/code/project/build", "rm -f $B/*", "rm $B/file",
-            "find . -name '*.pyc' -delete", "find build -delete", "git rm -r docs/old", "docker run --rm -r x",
+            "find . -name '*.pyc' -delete", "find build -delete", "git rm -r docs/old",
+            "rm -rf build # remove /*", "rm -rf build > /dev/null 2>&1", "rm -rf {dist,build}", 'rm -rf "$ROOT/dist"',
+            'rm -rf "$PWD/build"', 'rm -rf "$TMPDIR/task"', "find . -type d -empty -delete", "find . -mtime +7 -delete",
+            "trap 'rm -rf \"${work:?}\"' EXIT", "docker run --rm -r x",
         ])
 
     def test_allows_text_that_only_mentions_a_delete(self):
@@ -95,6 +101,40 @@ class DeleteGuardTests(unittest.TestCase):
             self.assert_refused(["bash bad.sh", "./bad.sh", "source bad.sh", "sh -eu bad.sh"], cwd=folder)
             self.assert_refused([f"cd '{folder}' && bash bad.sh"])
             self.assert_allowed(["bash good.sh", "bash missing.sh"], cwd=folder)
+
+    def test_refuses_shared_temporary_and_current_folders_by_variable(self):
+        self.assert_refused([
+            'rm -rf "$TMPDIR"', 'rm -rf "${TMPDIR:?}"/*', 'rm -rf "${TMPDIR:-/tmp}"/*',
+            'rm -rf "$PWD"', 'rm -rf "$(pwd)"', 'rm -rf "${PWD:?}"/*',
+        ])
+
+    def test_allows_project_folders_below_system_folders(self):
+        for cwd in ("/usr/src/app", "/opt/app"):
+            self.assert_allowed(["rm -rf node_modules"], cwd=cwd)
+            self.assert_refused(["rm -rf /usr/lib/x", "rm -rf *"], cwd=cwd)
+
+    def test_understands_windows_paths(self):
+        self.assert_refused(["rm -rf C:/Users/me", "rm -rf C:/*", "rm -rf /c/Users/me", "rm -rf /mnt/c/Users/me"])
+        self.assert_allowed(["rm -rf node_modules", "rm -rf C:/Users/me/code/app/dist"], cwd="C:\\Users\\me\\code\\app")
+
+    def test_finds_script_files_behind_wrappers_and_quotes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "a b").mkdir()
+            for name in ("bad.sh", "a b/bad.sh"):
+                Path(folder, name).write_text("rm -rf $B/*\n", encoding="utf-8")
+            Path(folder, "build.sh").write_text(
+                'ROOT="$(cd "$(dirname "$0")" && pwd)"\nrm -rf "$ROOT/dist"\n', encoding="utf-8")
+            self.assert_refused([
+                "timeout 60 bash bad.sh", "X=1 bash bad.sh", "nohup bash bad.sh &", "if bash bad.sh; then :; fi",
+                "bash -euo pipefail bad.sh", "bash 'a b/bad.sh'", "cd 'a b' && bash bad.sh",
+            ], cwd=folder)
+            self.assert_allowed(["bash build.sh"], cwd=folder)
+
+    def test_decides_large_input_well_within_the_hook_timeout(self):
+        for command in ("cd a\nrm -rf x\n" * 4000, '{"a":"rm x","b":[1,2]},' * 8000, "rm -rf " + "$(" * 4000):
+            started = time.monotonic()
+            run_guard(command)
+            self.assertLess(time.monotonic() - started, 5)
 
     def test_covers_monitor_and_ignores_other_tools(self):
         self.assert_refused(["rm -rf /*"], tool="Monitor")
