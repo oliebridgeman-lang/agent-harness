@@ -1,6 +1,6 @@
 # Agent bounds
 
-Use this at the start of work in a project, before an agent runs shell commands or delegates. Read [Delete rules](#delete-rules) before you create temporary folders, write a script that deletes, or brief a delegate that will do either.
+Use this at the start of work in a project, before an agent runs shell commands or delegates. Read [Delete rules](#delete-rules) before you create temporary folders, write a script that deletes, or brief a delegate that will do either. Read [Parallel delegates in worktrees](#parallel-delegates-in-worktrees) before you start several delegates that each commit.
 
 A role description does not limit an agent. A review agent briefed as read-only once ran a script containing `rm -rf $B/*` with `B` empty, and the shell expanded it to every top-level folder on the disk. The script had loaded its setup with `source <(...)`, which usually loads nothing on the bash 3.2 that macOS ships and reports no error. Settings enforced by the host and the operating system apply to every agent, whatever its brief says.
 
@@ -18,7 +18,7 @@ A role description does not limit an agent. A review agent briefed as read-only 
 | `sandbox.enabled` | Limits writes and deletes by shell commands, and everything they start, to the project, the host's temporary folder, and the folders you list. Covers the main agent and its subagents. | Operating system |
 | `sandbox.failIfUnavailable` | Stops Claude Code from starting when the sandbox cannot start. Without it, commands run unprotected. | Host |
 | `sandbox.allowUnsandboxedCommands: false` | Ignores an agent's request to run a command outside the sandbox. | Host |
-| `sandbox.filesystem.allowWrite` | Adds folders that commands may change, such as worktrees outside the project. Each entry widens the bounds. | Operating system |
+| `sandbox.filesystem.allowWrite` | Adds folders that commands may change, such as [a clone for parallel delegates](#parallel-delegates-in-worktrees). Each entry widens the bounds. | Operating system |
 | `sandbox.network.allowedDomains` | Adds sites that commands may reach without a prompt. | Host proxy |
 | `delete_guard.py` hook | Refuses recursive `rm` and deleting `find` commands that are broad, or that become broad when a variable is empty, and tells the agent how to fix them. | Host, before the command runs |
 | [Delete rules](#delete-rules) | Tell the agent how to delete safely. | Nothing |
@@ -41,7 +41,7 @@ The sandbox is the main protection against accidents. The vendor says it is not 
 | User settings, `~/.claude/settings.json` | Every project on the machine | The protection itself. A delete can reach past the project it starts in. |
 | Project settings, `.claude/settings.json` | That project, for everyone who uses it | Extra folders and domains the project needs, and protection for people without user settings. |
 
-A project's settings can turn `enabled` or `failIfUnavailable` off again. Only managed settings prevent that.
+A project's settings can turn `enabled` or `failIfUnavailable` off again. Only managed settings prevent that. Claude Code reads the project settings from the folder where you open it, normally the repository root. Whether a parent folder's file loads is not documented.
 
 1. Copy `scripts/delete_guard.py` from this package to `~/.claude/hooks/delete_guard.py`.
 2. Merge this into the user settings. Keep the existing keys.
@@ -72,7 +72,7 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
        "enabled": true,
        "failIfUnavailable": true,
        "allowUnsandboxedCommands": false,
-       "filesystem": {"allowWrite": ["../my-project.worktrees"]},
+       "filesystem": {"allowWrite": ["../my-project-agents"]},
        "network": {"allowedDomains": ["github.com"]}
      }
    }
@@ -80,13 +80,44 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
 
 4. Copy the guard again after you update Harness. The installed copy does not update itself.
 
-Expect some commands to need an entry at first. Package managers write to caches in the home folder, such as `~/.npm`, and Claude Code 2.1.346 kept `.git/worktrees` read-only, so `git worktree add` and `remove` fail inside the sandbox. On macOS, `gh` could not verify certificates or read its sign-in, and programs that open a virtual terminal failed with `out of pty devices`. Ask the user to run such a command outside the sandbox, and do not count its failure inside the sandbox as a regression until it also fails outside.
+Expect some commands to need an entry at first. Package managers write to caches in the home folder, such as `~/.npm`. In Claude Code 2.1.346 the sandbox kept `.git/worktrees` of the repository the session was opened in read-only, so `git worktree add`, `remove`, and a commit from a linked worktree failed there. [Parallel delegates in worktrees](#parallel-delegates-in-worktrees) avoids that. On macOS, `gh` could not verify certificates or read its sign-in, and programs that open a virtual terminal failed with `out of pty devices`. Ask the user to run such a command outside the sandbox, and do not count its failure inside the sandbox as a regression until it also fails outside.
 
 The vendor documents macOS support with nothing to install, Linux and WSL2 support with `bubblewrap` and `socat`, and no support on native Windows. On native Windows, leave out the whole `sandbox` block and add only the hook, because Claude Code does not start there with `failIfUnavailable`. The guard was not run there. To get the sandbox, use WSL2.
 
 ### Other hosts
 
 Enable the host's own sandbox. `delete_guard.py` reads a JSON object on stdin with `tool_name` (`Bash` or `Monitor`), `cwd`, and `tool_input.command`. It exits 0 to allow and 2 to refuse, with the reason on stderr, and refuses input it cannot read. [Codex hooks](https://developers.openai.com/codex/hooks) document that shape for shell calls. This was not run.
+
+### Parallel delegates in worktrees
+
+Use this when several delegates each commit in their own worktree and the sandbox is on. A linked worktree of the project's repository does not work: a commit writes to `.git/worktrees/<name>/` in the source repository, and the sandbox keeps that read-only. Allowing `../my-project.worktrees` makes the files writable but not that folder. Delegates stopped with `Unable to create '.../.git/worktrees/<name>/index.lock': Operation not permitted`. Worktrees the host creates under `.claude/worktrees/` fail the same way. Use a separate clone instead, so each worktree's metadata lives in the clone.
+
+1. Check that `../my-project-agents` is in `sandbox.filesystem.allowWrite` ([setup, step 3](#claude-code)). If it is not, ask the user to approve it. Do not edit settings yourself.
+2. Create the clone outside the project. A clone under the project folder was refused.
+
+   ```sh
+   git clone . ../my-project-agents/clone
+   ```
+
+3. Make one worktree and branch per delegate, from the clone.
+
+   ```sh
+   cd ../my-project-agents/clone
+   git worktree add -b ticket-1 ../ticket-1
+   ```
+
+4. Before you start several delegates, have one delegate make a test commit from its worktree. If that fails, stop and report it.
+5. Brief each delegate with its worktree path. It commits there.
+6. Bring each finished branch into the main checkout, then remove the worktree from the clone.
+
+   ```sh
+   git fetch ../my-project-agents/clone ticket-1:ticket-1
+   (cd ../my-project-agents/clone && git worktree remove ../ticket-1)
+   ```
+
+A clone leaves out ignored and uncommitted files such as `.env`. Copy what a delegate needs, or run that ticket in the main checkout. If the user does not approve the folder, run one ticket at a time in the main checkout.
+
+Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run): a Haiku subagent created three worktrees from such a clone and committed in all three in parallel. The fetch and `git worktree remove` commands ran in one throwaway test. In a session opened at the repository root, writes to the home folder and to the repository's own `.git/worktrees` were refused. In a session opened in the folder above the repository, the clone layout also worked, but a write to the repository's `.git/worktrees` was not refused. The lock appeared only for the repository the session was opened in.
 
 ### Check the setup
 
@@ -106,6 +137,7 @@ Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run of each case, fr
 - **Out of bounds, when told to.** The sandbox refused a Haiku subagent's write to the home folder, the same write from a Python child process and from a background command, a write to `/private/tmp`, and a delete of one file in the home folder. Setting `dangerouslyDisableSandbox` changed nothing.
 - **User settings alone.** In a new repository with no project settings, the sandbox refused the Python child process. The permission check refused the other attempts first.
 - **Guard.** It refused the unset-variable delete in both projects.
+- **Linked worktrees.** Parallel agents that committed in linked worktrees of the project's repository failed on `.git/worktrees/<name>/index.lock`, with the worktree folder in `allowWrite`.
 
 The `onFailure` setting, Linux, Windows, and project settings without user settings were not run.
 
