@@ -29,13 +29,13 @@ SHARED_TEMP = re.compile(r"\$(?:TMPDIR\b|\{TMPDIR(?::[?-][^}]*)?\})(?:/+[*.]*)*"
 DRIVE = re.compile(r"^(?:[A-Za-z]:|(?:/mnt)?/[A-Za-z])(?=/|$)")
 SET = "\0"  # stands for text that is known to be non-empty
 
-WRAPPER = r"(?:sudo|command|exec|env|nohup|time|xargs|busybox|timeout|nice|then|do|else)"
-WRAPPER_ARGUMENTS = r"(?:\s+(?:-[ug]\s+\S+|-\S+|[\d.]+[smhd]?|[A-Za-z_]\w*=\S*)(?=\s))*"
+WRAPPER = r"(?:sudo|command|exec|env|nohup|time|xargs|busybox|timeout|nice|caffeinate|setsid|stdbuf|doas|then|do|else)"
+WRAPPER_ARGUMENTS = r"(?:\s+(?:-[ugsk]\s+\S+|-\S+|[\d.]+[smhd]?|[A-Za-z_]\w*=\S*)(?=\s))*"
 COMMAND_START = re.compile(
     rf"(?:^|[;&|(){{}}!`]|(?<![\w-]){WRAPPER}\b{WRAPPER_ARGUMENTS})\s*(?:[A-Za-z_]\w*=\S*\s+)*$")
 NESTED_SHELL = re.compile(r"(?:\b(?:ba|z|da|k)?sh\s+(?:-\S+\s+(?:pipefail\s+)?)*-\w*c|\beval|\btrap|\bforeach\b.*)\s*$")
 DELETE = re.compile(r"(?<![\w./$-])\\?(?:/usr)?(?:/bin/)?(rm|find)(?=\s)")
-PREFIX = rf"(?:^|[;&|(\n])[ \t]*(?:(?:{WRAPPER}{WRAPPER_ARGUMENTS}|if|[A-Za-z_]\w*=\S*)[ \t]+)*"
+PREFIX = rf"(?:^|[;&|({{!\n])[ \t]*(?:(?:(?:/usr/bin/)?{WRAPPER}{WRAPPER_ARGUMENTS}|if|[A-Za-z_]\w*=\S*)[ \t]+)*"
 PATH_WORD = r"""("[^"\n]*"|'[^'\n]*'|[^\s;&|<>()]+)"""
 SCRIPT = re.compile(PREFIX + r"(?:(?:/\S*/)?(?:ba|z|da|k)?sh(?:\s+-[a-z]+(?:\s+pipefail)?)*|source|\.)\s+" + PATH_WORD)
 DIRECT_SCRIPT = re.compile(PREFIX + r"((?:\.{1,2}|~)?/[^\s;&|<>()]+\.(?:sh|bash|zsh))")
@@ -58,7 +58,9 @@ def words_after(text, start):
             quote, active = c, True
         elif c == "\\" and i + 1 < len(text):
             i += 1
-            if text[i] != "\n":
+            if text[i] in "\"'":  # an escaped quote inside bash -c "..." still quotes the nested path
+                active = True
+            elif text[i] != "\n":
                 word, active = word + text[i], True
         elif c == "$" and text[i + 1:i + 2] in ("{", "("):
             match = re.compile(VARIABLE).match(text, i)
@@ -90,6 +92,7 @@ def problem(target, cwd, home, project):
     raw = target.replace(SET, "$")
     if SHARED_TEMP.fullmatch(target):
         return f"'{raw}' is the shared temporary folder"
+    target = re.sub(r"^\$\{TMPDIR:-[^}]+\}(?=/+[^/*?.\[{$`])", SET, target)  # the default keeps it from being empty
     cwd, home, project = (DRIVE.sub("", p.replace("\\", "/")) or "/" for p in (cwd, home, project))
     target = DRIVE.sub("", CWD_VARIABLE.sub(lambda _: cwd, target)) or "/"
     target = REQUIRED_VARIABLE.sub(SET, HOME_VARIABLE.sub(lambda _: home, target))
@@ -143,7 +146,7 @@ def delete_targets(name, words):
             break
         if not word.startswith("-"):
             starts.append(word)
-    filtered = any(w in ("-name", "-iname", "-path", "-regex", "-empty", "-mtime", "-mmin", "-newer", "-size") for w in words)
+    filtered = any(w in ("-name", "-iname", "-path", "-ipath", "-iregex", "-perm", "-regex", "-empty", "-mtime", "-mmin", "-newer", "-size") for w in words)
     return [s for s in starts or ["."] if not (filtered and s in (".", "./"))]
 
 

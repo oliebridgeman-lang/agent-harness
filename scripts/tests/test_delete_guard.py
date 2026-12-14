@@ -64,6 +64,7 @@ class DeleteGuardTests(unittest.TestCase):
             "true && rm -rf /*", "if x; then rm -rf /*; fi", "(rm -rf /*)", "bash -c 'rm -rf /*'",
             'sh -c "rm -rf $B/*"', "eval 'rm -rf /*'", "find / -delete", "find $B/ -delete",
             "find ~ -type f -exec rm {} +", "echo ok\nrm -rf /*",
+            'bash -lc "cd x; rm -rf \\"$B\\"/*"', "timeout -s KILL 10 rm -rf /*", "caffeinate rm -rf /*",
             "trap 'rm -rf $B/*' EXIT", "timeout 10 rm -rf /*", "nice -n 5 rm -rf /*", "sudo -u root rm -rf /*", "find -delete",
         ])
 
@@ -75,6 +76,7 @@ class DeleteGuardTests(unittest.TestCase):
             "find . -name '*.pyc' -delete", "find build -delete", "git rm -r docs/old",
             "rm -rf build # remove /*", "rm -rf build > /dev/null 2>&1", "rm -rf {dist,build}", 'rm -rf "$ROOT/dist"',
             'rm -rf "$PWD/build"', 'rm -rf "$TMPDIR/task"', "find . -type d -empty -delete", "find . -mtime +7 -delete",
+            "find . -perm 000 -delete", 'rm -rf "${TMPDIR:-/tmp}/task.$$"',
             "trap 'rm -rf \"${work:?}\"' EXIT", "docker run --rm -r x",
         ])
 
@@ -126,7 +128,7 @@ class DeleteGuardTests(unittest.TestCase):
                 'ROOT="$(cd "$(dirname "$0")" && pwd)"\nrm -rf "$ROOT/dist"\n', encoding="utf-8")
             self.assert_refused([
                 "timeout 60 bash bad.sh", "X=1 bash bad.sh", "nohup bash bad.sh &", "if bash bad.sh; then :; fi",
-                "bash -euo pipefail bad.sh", "bash 'a b/bad.sh'", "cd 'a b' && bash bad.sh",
+                "bash -euo pipefail bad.sh", "{ bash bad.sh; }", "/usr/bin/env bash bad.sh", "bash 'a b/bad.sh'", "cd 'a b' && bash bad.sh",
             ], cwd=folder)
             self.assert_allowed(["bash build.sh"], cwd=folder)
 
