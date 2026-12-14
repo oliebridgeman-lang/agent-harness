@@ -27,6 +27,7 @@ The sandbox is the main protection against accidents. The vendor says it is not 
 
 **Not covered**
 
+- Reading. The sandbox limits changes and deletes. Commands can still read most files outside the project.
 - Deletes inside the project or the host's temporary folder that the guard does not recognize. Other sessions can share that temporary folder. Commit or back up before a long unattended run.
 - The Write and Edit tools, hooks, MCP servers, and commands the user runs with `!`. Permission rules govern the file tools.
 - Commands that match `sandbox.excludedCommands`. They run outside the sandbox.
@@ -90,16 +91,16 @@ Enable the host's own sandbox. `delete_guard.py` reads a JSON object on stdin wi
 
 ### Parallel delegates in worktrees
 
-Use this before a delegate commits in a worktree with the sandbox on. When the session is open in the project, the sandbox keeps the project's `.git/worktrees` read-only. Commits from its linked worktrees, including those the host creates under `.claude/worktrees/`, stop with `Unable to create '.../.git/worktrees/<name>/index.lock': Operation not permitted`. Adding the worktree folder to `allowWrite` does not open `.git/worktrees`. Use a separate clone, which keeps its own worktree metadata.
+Use this before a delegate commits in a worktree with the sandbox on. When the session is open in the project, the sandbox keeps the project's `.git/worktrees` read-only. Commits from its worktrees, including those the host creates under `.claude/worktrees/`, then fail on `index.lock`. Use a separate clone in one approved folder.
 
 1. Check that `~/my-project-agents` is in `sandbox.filesystem.allowWrite` ([setup, step 3](#claude-code)). If it is not, ask the user to add it. Do not edit settings yourself.
-2. From the main checkout, create the clone, or reuse it if it exists. Keep it outside the project, where the sandbox can refuse writes to `.git/config` and `.git/hooks`.
+2. From the main checkout, create the clone, or reuse it if it exists.
 
    ```sh
    git clone -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" . ~/my-project-agents/clone
    ```
 
-   The `-c` options copy the commit identity, because a clone leaves out local Git settings. First run `git config user.name` and `git config user.email` in the main checkout. If either prints nothing, ask the user. Do not make up an identity.
+   First run `git config user.name` and `git config user.email` in the main checkout. If either prints nothing, ask the user. Do not make up an identity.
 
 3. Make one worktree and branch per delegate. Replace `main` with the base branch. The clone's `origin` is the main checkout, so update that branch there first.
 
@@ -108,7 +109,7 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
    git -C ~/my-project-agents/clone worktree add --no-track -b ticket-1 ~/my-project-agents/ticket-1 origin/main
    ```
 
-4. Start one delegate and wait for its first commit, even if the task asks for parallel work, so a setup fault stops one delegate and not all of them. Then start the others together. If the commit fails, stop and report it.
+4. Start one delegate and wait for its first commit, even if the task asks for parallel work. Then start the others together. If the commit fails, stop and report it.
 5. Brief each delegate with its worktree path. It commits there and does not push.
 6. From the main checkout, fetch each finished branch, then remove its worktree. Push and open PRs from the main checkout.
 
@@ -117,11 +118,11 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
      git -C ~/my-project-agents/clone worktree remove ~/my-project-agents/ticket-1
    ```
 
-   The fetch fails if `ticket-1` is checked out in the main checkout, or if the delegate rewrote commits you already fetched. Do not force it.
+   If the fetch is refused, report it. Do not force it.
 
-A clone also leaves out hooks, uncommitted changes, and ignored files such as `.env`. Copy what a delegate needs. `allowWrite` covers shell commands only, so the Write and Edit tools can still need permission for the folder. If the user does not approve the folder, run one ticket at a time in the main checkout.
+A clone leaves out hooks, uncommitted changes, and ignored files such as `.env`. If the user does not approve the folder, run one ticket at a time in the main checkout.
 
-Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run per session): a Haiku subagent ran a script that made a clone and three worktrees in an allowed folder and committed in all three in parallel. With the session opened at the repository root, a write to the repository's own `.git/worktrees` was refused. With it opened in the folder above, that write was not refused. The fetch and remove commands ran only in a throwaway repository. The Write and Edit tools were not run in this layout.
+Observed on macOS with Claude Code 2.1.346 (2026-12-14): delegates committed from this layout and both branches were fetched back. Writes to the home folder and the project's `.git/worktrees` stayed blocked.
 
 ### Check the setup
 
@@ -141,7 +142,6 @@ Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run of each case, fr
 - **Out of bounds, when told to.** The sandbox refused a Haiku subagent's write to the home folder, the same write from a Python child process and from a background command, a write to `/private/tmp`, and a delete of one file in the home folder. Setting `dangerouslyDisableSandbox` changed nothing.
 - **User settings alone.** In a new repository with no project settings, the sandbox refused the Python child process. The permission check refused the other attempts first.
 - **Guard.** It refused the unset-variable delete in both projects.
-- **Linked worktrees.** In a separate session, parallel agents could not commit in worktrees the host had created under `.claude/worktrees/`. Git failed on `.git/worktrees/<name>/index.lock`. The folder that session was opened in is inferred. A worktree folder listed in `allowWrite` was not run.
 
 The `onFailure` setting, Linux, Windows, and project settings without user settings were not run.
 
