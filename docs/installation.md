@@ -101,22 +101,21 @@ Version 1, observed on Claude Code 2.1.341 on macOS. Unless a note says otherwis
 
 A script once ran a recursive delete with an empty variable and removed files outside its folder. A role description such as "read-only" does not stop that. Harness changes no settings and needs none of this.
 
-For Claude Code, turn on the built-in sandbox in your user settings with `sandbox.enabled`. If tests start local servers, also set `sandbox.network.allowLocalBinding` (macOS). Servers started this way may be reachable from other machines, and a local service without a login could act outside the sandbox.
+For Claude Code, turn on the built-in sandbox in your user settings with `sandbox.enabled`. If tests start local servers, also set `sandbox.network.allowLocalBinding` (macOS). Servers started this way may be reachable from other machines, and a local service without a login could act outside the sandbox. In auto mode, Claude can rerun a blocked command outside the sandbox without asking you. Setting `sandbox.allowUnsandboxedCommands` to `false` prevents that.
 
 ```json
 {
   "sandbox": {
-    "enabled": true,
-    "network": { "allowLocalBinding": true }
+    "enabled": true
   }
 }
 ```
 
 Two ways to separate delegates:
 
-1. **Everyday: a worktree per delegate**, through the host's own isolation. Delegates share one sandbox. It protects files outside the project, but a delegate's script can still change the main checkout and other delegates' worktrees.
-2. **Unattended or risky work: one session per worktree**, for example `claude --worktree <name>`. The sandbox then also blocks changes to the main checkout and other worktrees. You start each session and combine the results yourself.
+1. **Everyday: a worktree per delegate**, through the host's own isolation. Delegates share one sandbox. It stops shell commands from changing most files outside the project, but a delegate's script can still change the main checkout and other delegates' worktrees.
+2. **Long or risky work: one session per worktree**, for example `claude --worktree <name>`. The sandbox then also blocks shell changes to files in the main checkout and other worktrees. You start each session and combine the results yourself.
 
-Commit often. Worktrees share Git history. Codex has its own sandbox and approvals, which were not tested here.
+The sandbox does not limit Claude's file tools or most reads, and is not enough alone for [fully unattended runs](https://code.claude.com/docs/en/sandbox-environments). Commit often. Worktrees share branches and Git history. Codex has its own sandbox and approvals, which were not tested here.
 
-This section follows the vendor pages on [sandboxing](https://code.claude.com/docs/en/sandboxing) and [worktrees](https://code.claude.com/docs/en/worktrees). One test on macOS (Claude Code 2.1.346, auto mode, sandbox on, session opened at the repository root) matched both descriptions, and commits worked in both. Linux, Windows, local ports, and other permission modes were not tested.
+This section follows the vendor pages on [sandboxing](https://code.claude.com/docs/en/sandboxing) and [worktrees](https://code.claude.com/docs/en/worktrees). One test on macOS (Claude Code 2.1.346, auto mode, sandbox on, `allowUnsandboxedCommands` off, session opened at the repository root) matched both descriptions, and commits worked in both. Deletes, Linux, Windows, local ports, and other permission modes were not tested.
