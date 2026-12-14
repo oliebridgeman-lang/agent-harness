@@ -245,9 +245,7 @@ exec "{real_git}" "$@"
                 self.assertTrue(self.cli("check")["ready"])
                 leaf.write_text("changed")
                 try:
-                    if "GIT_WORK_TREE" in env:
-                        problems = " ".join(self.cli("check", 1)["problems"])
-                        self.assertIn("child/child", problems)
+                    self.assertIn("child/child", " ".join(self.cli("check", 1)["problems"]))
                 finally:
                     leaf.write_text("original")
 
