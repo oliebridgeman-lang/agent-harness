@@ -168,14 +168,14 @@ else console.log(JSON.stringify({ok: true}));
         self.declare()
         self.assertIn("dirty", " ".join(self.cli("run", 1)["problems"]))
 
-    def add_nested_submodules(self):
+    def add_nested_submodules(self, name="child"):
         leaf = Path(self.temp.name) / "leaf"
         middle = Path(self.temp.name) / "middle"
         for repo in (leaf, middle):
             self.git("clone", str(self.root), str(repo))
         for repo, source in ((middle, leaf), (self.root, middle)):
-            self.git("-C", str(repo), "-c", "protocol.file.allow=always", "submodule", "add", str(source), "child")
-            self.git("-C", str(repo), "config", "-f", ".gitmodules", "submodule.child.ignore", "all")
+            self.git("-C", str(repo), "-c", "protocol.file.allow=always", "submodule", "add", str(source), name)
+            self.git("-C", str(repo), "config", "-f", ".gitmodules", f"submodule.{name}.ignore", "all")
             self.git("-C", str(repo), "add", ".gitmodules")
             self.git("-C", str(repo), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                      "commit", "-qm", "Add submodule")
@@ -197,6 +197,14 @@ else console.log(JSON.stringify({ok: true}));
                     self.assertIn("dirty: M child.", problems)
                 path.write_text("original")
         self.assertTrue(self.cli("check")["ready"])
+
+    def test_submodule_paths_with_spaces_and_quotes_are_named_in_the_dirty_error(self):
+        name = "sp ace's" if os.name == "nt" else "sp ace's \"q\""
+        self.add_nested_submodules(name)
+        self.ready()
+        (self.root / name / name / "tracked.txt").write_text("changed")
+        problems = " ".join(self.cli("check", 1)["problems"])
+        self.assertIn(f"{name}/{name}: M tracked.txt", problems)
 
     @unittest.skipIf(os.name == "nt", "the git shim is a POSIX shell script")
     def test_clean_submodules_stay_ready_when_git_translates_foreach_output(self):
