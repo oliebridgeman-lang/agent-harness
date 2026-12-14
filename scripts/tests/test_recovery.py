@@ -595,6 +595,22 @@ print(json.dumps({'owners': owners, 'error': error,
         self.assertEqual(checkpoint["units"][0]["findings"], [])
         self.assertEqual(checkpoint["units"][0]["resolved_findings"], [finding])
 
+    def test_abandoned_units_are_not_reassigned_and_release_their_scope(self):
+        self.call("unit", "add", "u2", "--track", "build")
+        self.metadata["units"].append(self.unit("u2", "owner-2", "worktree-A"))
+        stopped = [{"id": owner, "state": "stopped", "writer_stopped": True} for owner in ("owner-1", "owner-2")]
+        running = [{"id": "owner-1", "state": "running", "writer_stopped": False}, stopped[1]]
+        for state in ("abandoned", "zombie-reconciled"):
+            with self.subTest(state=state):
+                self.call("unit", "set", "u1", "--state", state)
+                self.save_checkpoint()
+                units = self.call("pickup", "--host-state", self.host_state(owners=stopped))["units"]
+                self.assertEqual([u["id"] for u in units if u["same_scope_replacement_allowed"]], ["u2"])
+                self.assertIn(state, units[0]["next_safe_action"])
+                units = self.call("pickup", "--host-state", self.host_state(owners=running))["units"]
+                self.assertIn("observe existing owner", units[0]["next_safe_action"])
+                self.assertFalse(units[1]["same_scope_replacement_allowed"])
+
     def test_schema_and_corruption_errors_are_actionable(self):
         self.metadata["units"][0]["work_scope"] = []
         self.assertIn("nonempty string list", self.save_checkpoint(code=1))

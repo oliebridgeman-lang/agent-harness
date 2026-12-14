@@ -971,6 +971,8 @@ def pickup(args, store):
             action = "hold; current-head verification is blocked, reconcile the environment before retrying"
         elif classification == "active":
             action = "observe existing owner; do not duplicate dispatch"
+        elif live["state"] in ("abandoned", "zombie-reconciled"):
+            action = f"hold; unit is recorded as {live['state']}, do not dispatch"
         elif open_gates:
             action = "hold; reconcile open operator gates before dispatch: " + ", ".join(gate["id"] for gate in open_gates)
         elif unreconciled_scopes:
