@@ -192,7 +192,7 @@ else console.log(JSON.stringify({ok: true}));
                 self.assertIn("the Harness package's references/acceptance-record.md", problems)
                 if path.parent.name == "child" and path.parent.parent.name == "child":
                     self.assertIn("inside a submodule: ", problems)
-                    self.assertIn("child/child: M tracked.txt", problems)
+                    self.assertIn("child/child", problems)
                 else:
                     self.assertIn("dirty: M child.", problems)
                 path.write_text("original")
@@ -204,7 +204,7 @@ else console.log(JSON.stringify({ok: true}));
         self.ready()
         (self.root / name / name / "tracked.txt").write_text("changed")
         problems = " ".join(self.cli("check", 1)["problems"])
-        self.assertIn(f"{name}/{name}: M tracked.txt", problems)
+        self.assertIn(f"{name}/{name}", problems)
 
     @unittest.skipIf(os.name == "nt", "the git shim is a POSIX shell script")
     def test_clean_submodules_stay_ready_when_git_translates_foreach_output(self):
@@ -227,8 +227,37 @@ exec "{real_git}" "$@"
             self.assertTrue(self.ready()["ready"])
             self.assertTrue(self.cli("check")["ready"])
             (self.root / "child/child/tracked.txt").write_text("changed")
-            self.assertIn("child/child: M tracked.txt", " ".join(self.cli("check", 1)["problems"]))
+            self.assertIn("child/child", " ".join(self.cli("check", 1)["problems"]))
             (self.root / "child/child/tracked.txt").write_text("original")
+
+    def test_inherited_git_variables_do_not_change_submodule_readiness(self):
+        self.add_nested_submodules()
+        self.ready()
+        git_dir = str(self.root / ".git")
+        cases = {
+            "git-dir-and-work-tree": {"GIT_DIR": git_dir, "GIT_WORK_TREE": str(self.root)},
+            "git-dir": {"GIT_DIR": git_dir},
+            "git-index-file": {"GIT_INDEX_FILE": str(self.root / ".git" / "index")},
+        }
+        leaf = self.root / "child/child/tracked.txt"
+        for label, env in cases.items():
+            with self.subTest(label=label), unittest.mock.patch.dict(os.environ, env):
+                self.assertTrue(self.cli("check")["ready"])
+                leaf.write_text("changed")
+                try:
+                    if "GIT_WORK_TREE" in env:
+                        problems = " ".join(self.cli("check", 1)["problems"])
+                        self.assertIn("child/child", problems)
+                finally:
+                    leaf.write_text("original")
+
+    @unittest.skipIf(os.name == "nt", "Windows cannot create a path ending in a space")
+    def test_clean_submodule_path_ending_in_a_space_stays_ready(self):
+        self.add_nested_submodules("trail ")
+        self.assertTrue(self.ready()["ready"])
+        self.assertTrue(self.cli("check")["ready"])
+        (self.root / "trail " / "trail " / "tracked.txt").write_text("changed")
+        self.assertIn("trail /trail ", " ".join(self.cli("check", 1)["problems"]))
 
     def test_dirty_worktree_error_names_paths_and_remedy(self):
         self.ready()

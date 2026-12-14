@@ -218,16 +218,14 @@ function dirtyMessage(prefix, entries) {
 	return `${prefix}: ${shown}${more}. ${DIRTY_REMEDY}`;
 }
 
-function submoduleDirtyEntries(root, status) {
-	const entries = [];
-	// --quiet drops git's translated "Entering" line, so the output holds only these paths.
-	const paths = git(root, ["submodule", "foreach", "--quiet", "--recursive", 'printf "%s\\n" "$displaypath"']);
-	for (const module of paths.split(/\r?\n/).filter(Boolean)) {
-		for (const line of git(path.join(root, module), status).split(/\r?\n/)) {
-			if (line.trim()) entries.push(`${module}: ${line.trim()}`);
-		}
+function dirtySubmodulePaths(root, status) {
+	// Only builds the message: git runs the same status inside each submodule, and a failure or empty answer gives a generic message.
+	try {
+		const script = `[ -z "$(git ${status.join(" ")})" ] || printf '%s\\0' "$displaypath"`;
+		return git(root, ["submodule", "foreach", "--quiet", "--recursive", script], false).split("\0").filter((entry) => entry !== "");
+	} catch {
+		return [];
 	}
-	return entries;
 }
 
 function clean(ctx, head) {
@@ -236,8 +234,11 @@ function clean(ctx, head) {
 	const dirty = git(ctx.root, status);
 	if (dirty) throw new Error(dirtyMessage("actual worktree is dirty", dirty.split(/\r?\n/).map((line) => line.trim())));
 	// Git does not propagate --ignore-submodules=none to status checks inside nested submodules.
-	const nestedEntries = submoduleDirtyEntries(ctx.root, status);
-	if (nestedEntries.length) throw new Error(dirtyMessage("actual worktree is dirty inside a submodule", nestedEntries));
+	if (git(ctx.root, ["submodule", "foreach", "--quiet", "--recursive", `git ${status.join(" ")}`])) {
+		const modules = dirtySubmodulePaths(ctx.root, status);
+		if (modules.length) throw new Error(dirtyMessage("actual worktree is dirty inside a submodule", modules));
+		throw new Error(`actual worktree is dirty inside a submodule. ${DIRTY_REMEDY}`);
+	}
 	if (hash(fs.readFileSync(ctx.manifestPath)) !== ctx.manifestSha256) throw new Error("manifest changed during execution");
 }
 
