@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills/harness/scripts/check-plan.mjs"
@@ -167,25 +168,116 @@ else console.log(JSON.stringify({ok: true}));
         self.declare()
         self.assertIn("dirty", " ".join(self.cli("run", 1)["problems"]))
 
-    def test_ignored_submodule_edits_invalidate_a_passing_run(self):
+    def add_nested_submodules(self, name="child"):
         leaf = Path(self.temp.name) / "leaf"
         middle = Path(self.temp.name) / "middle"
         for repo in (leaf, middle):
             self.git("clone", str(self.root), str(repo))
         for repo, source in ((middle, leaf), (self.root, middle)):
-            self.git("-C", str(repo), "-c", "protocol.file.allow=always", "submodule", "add", str(source), "child")
-            self.git("-C", str(repo), "config", "-f", ".gitmodules", "submodule.child.ignore", "all")
+            self.git("-C", str(repo), "-c", "protocol.file.allow=always", "submodule", "add", str(source), name)
+            self.git("-C", str(repo), "config", "-f", ".gitmodules", f"submodule.{name}.ignore", "all")
             self.git("-C", str(repo), "add", ".gitmodules")
             self.git("-C", str(repo), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                      "commit", "-qm", "Add submodule")
         self.git("-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive")
+
+    def test_ignored_submodule_edits_invalidate_a_passing_run(self):
+        self.add_nested_submodules()
         self.ready()
         for path in (self.root / "child/tracked.txt", self.root / "child/child/tracked.txt"):
             with self.subTest(path=path):
                 path.write_text("changed")
-                self.assertIn("dirty", " ".join(self.cli("check", 1)["problems"]))
+                problems = " ".join(self.cli("check", 1)["problems"])
+                self.assertIn("actual worktree is dirty", problems)
+                self.assertIn("the Harness package's references/acceptance-record.md", problems)
+                if path.parent.name == "child" and path.parent.parent.name == "child":
+                    self.assertIn("inside a submodule: ", problems)
+                    self.assertIn("child/child", problems)
+                else:
+                    self.assertIn("dirty: M child.", problems)
                 path.write_text("original")
         self.assertTrue(self.cli("check")["ready"])
+
+    def test_submodule_paths_with_spaces_and_quotes_are_named_in_the_dirty_error(self):
+        name = "sp ace's" if os.name == "nt" else "sp ace's \"q\""
+        self.add_nested_submodules(name)
+        self.ready()
+        (self.root / name / name / "tracked.txt").write_text("changed")
+        problems = " ".join(self.cli("check", 1)["problems"])
+        self.assertIn(f"{name}/{name}", problems)
+
+    @unittest.skipIf(os.name == "nt", "the git shim is a POSIX shell script")
+    def test_clean_submodules_stay_ready_when_git_translates_foreach_output(self):
+        self.add_nested_submodules()
+        real_git = shutil.which("git")
+        shim = Path(self.temp.name) / "shim"
+        shim.mkdir()
+        script = shim / "git"
+        script.write_text(f"""#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = foreach ]; then
+    "{real_git}" "$@" | sed "s/^Entering /Betrete /"
+    exit 0
+  fi
+done
+exec "{real_git}" "$@"
+""")
+        script.chmod(0o755)
+        with unittest.mock.patch.dict(os.environ, {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"}):
+            self.assertTrue(self.ready()["ready"])
+            self.assertTrue(self.cli("check")["ready"])
+            (self.root / "child/child/tracked.txt").write_text("changed")
+            self.assertIn("child/child", " ".join(self.cli("check", 1)["problems"]))
+            (self.root / "child/child/tracked.txt").write_text("original")
+
+    def test_inherited_git_variables_do_not_change_submodule_readiness(self):
+        self.add_nested_submodules()
+        self.ready()
+        git_dir = str(self.root / ".git")
+        cases = {
+            "git-dir-and-work-tree": {"GIT_DIR": git_dir, "GIT_WORK_TREE": str(self.root)},
+            "git-dir": {"GIT_DIR": git_dir},
+            "git-index-file": {"GIT_INDEX_FILE": str(self.root / ".git" / "index")},
+        }
+        leaf = self.root / "child/child/tracked.txt"
+        for label, env in cases.items():
+            with self.subTest(label=label), unittest.mock.patch.dict(os.environ, env):
+                self.assertTrue(self.cli("check")["ready"])
+                leaf.write_text("changed")
+                try:
+                    self.assertIn("child/child", " ".join(self.cli("check", 1)["problems"]))
+                finally:
+                    leaf.write_text("original")
+
+    @unittest.skipIf(os.name == "nt", "Windows cannot create a path ending in a space")
+    def test_clean_submodule_path_ending_in_a_space_stays_ready(self):
+        self.add_nested_submodules("trail ")
+        self.assertTrue(self.ready()["ready"])
+        self.assertTrue(self.cli("check")["ready"])
+        (self.root / "trail " / "trail " / "tracked.txt").write_text("changed")
+        self.assertIn("trail /trail ", " ".join(self.cli("check", 1)["problems"]))
+
+    def test_dirty_worktree_error_names_paths_and_remedy(self):
+        self.ready()
+        for name in ("a.txt", "b.txt", "c.txt", "d.txt", "e.txt"):
+            (self.root / name).write_text("stray")
+        problems = " ".join(self.cli("check", 1)["problems"])
+        self.assertIn("actual worktree is dirty: ?? a.txt, ?? b.txt, ?? c.txt (and 2 more).", problems)
+        self.assertNotIn("d.txt", problems)
+        self.assertIn("the Harness package's references/acceptance-record.md", problems)
+        self.assertIn("Do not add ignore or exclude entries", problems)
+
+    def test_dirty_error_names_nested_untracked_delegate_worktree(self):
+        self.ready()
+        self.git("worktree", "add", "-q", "-b", "agent-x", ".claude/worktrees/agent-x")
+        problems = " ".join(self.cli("check", 1)["problems"])
+        self.assertIn("actual worktree is dirty: ?? .claude/worktrees/agent-x/.", problems)
+        self.assertIn("preserve its work, then remove it", problems)
+
+    def test_dirty_run_error_reaches_stdout_problems_with_path(self):
+        self.ready()
+        (self.root / "stray.txt").write_text("stray")
+        self.assertIn("actual worktree is dirty: ?? stray.txt.", " ".join(self.cli("run", 1)["problems"]))
 
     def test_changed_evidence_and_changed_declaration(self):
         report = self.ready()
