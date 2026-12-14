@@ -111,18 +111,23 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
 
 4. Start one delegate and wait for its first commit, even if the task asks for parallel work, so a setup fault stops one delegate and not all of them. Then start the others together. If the commit fails, stop and report it.
 5. Brief each delegate with its worktree path. It commits there and does not push.
-6. From the main checkout, fetch each finished branch, then remove its worktree. Push and open PRs from the main checkout.
+6. From the main checkout, fetch each finished branch. Push and open PRs from the main checkout.
 
    ```sh
-   git fetch ~/my-project-agents/clone ticket-1:ticket-1 &&
-     git -C ~/my-project-agents/clone worktree remove ~/my-project-agents/ticket-1
+   git fetch ~/my-project-agents/clone ticket-1:ticket-1
    ```
 
    If the fetch is refused, report it. Do not force it.
 
+7. Keep each worktree until its PR merges or the user abandons the work. Then follow step 10 of [Shipping](../playbooks/shipping.md), and remove the worktree through the clone. Keep the clone for the next task.
+
+   ```sh
+   git -C ~/my-project-agents/clone worktree remove ~/my-project-agents/ticket-1
+   ```
+
 A clone leaves out hooks, uncommitted changes, and ignored files such as `.env`. If the user does not approve the folder, run one ticket at a time in the main checkout.
 
-Observed on macOS with Claude Code 2.1.346 (2026-12-14): delegates committed from this layout and both branches were fetched back. Writes to the home folder and the project's `.git/worktrees` stayed blocked.
+Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run): a subagent's script committed from three worktrees of a clone in an allowed folder. Writes to the home folder and the project's `.git/worktrees` were blocked.
 
 ### Check the setup
 
