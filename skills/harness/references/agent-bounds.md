@@ -66,7 +66,7 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
    }
    ```
 
-3. Put the same `sandbox` block in the project settings, with the folders and domains the project needs. Name the narrowest folders and domains. Put entries only you need in `.claude/settings.local.json`. A command can send data to any domain you allow. On Linux and WSL2 a folder must exist before its entry has any effect. The vendor documents that a `false` in user settings enforces `allowUnsandboxedCommands`. It does not say so for project settings.
+3. Put the same `sandbox` block in the project settings of the folder the session was opened in, with the folders and domains the project needs. Name the narrowest folders and domains. Put entries only you need in `.claude/settings.local.json`. A command can send data to any domain you allow. On Linux and WSL2 a folder must exist before its entry has any effect. The vendor documents that a `false` in user settings enforces `allowUnsandboxedCommands`. It does not say so for project settings.
 
    ```json
    {
@@ -80,7 +80,7 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
    }
    ```
 
-   `allowLocalBinding` is macOS only. Commands can then listen on any local address and connect to any localhost port, so a localhost service without authentication, such as a debugger, can act outside the sandbox (vendor documentation). Leave it out when no test or tool starts a local server.
+   `allowLocalBinding` is macOS only. Commands can then listen on any local address, including ones other machines can reach, and connect to any localhost port, so a localhost service without authentication, such as a debugger, can act outside the sandbox (vendor documentation). Leave it out when no test or tool starts a local server.
 
 4. Copy the guard again after you update Harness. The installed copy does not update itself.
 
@@ -103,7 +103,7 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
    git clone -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" . ~/my-project-agents/clone
    ```
 
-   First run `git config user.name` and `git config user.email` in the main checkout. If either prints nothing, ask the user. Do not make up an identity. After you create the clone, turn off pushing from it, because a push from the clone changes the main checkout's branches. Fetching both ways still works.
+   First run `git config user.name` and `git config user.email` in the main checkout. If either prints nothing, ask the user. Do not make up an identity. Whether you created or reused the clone, turn off pushes to its `origin`, because they change the main checkout's branches. Fetching still works.
 
    ```sh
    git -C ~/my-project-agents/clone remote set-url --push origin DISABLED
@@ -139,11 +139,12 @@ A clone leaves out hooks, uncommitted changes, and ignored files such as `.env`.
 Before delegates start:
 
 1. Confirm which folder the session was opened in, not where the repository is. Project settings go in that folder's `.claude/`.
-2. Run the project's full test suite once in the sandbox. Fetch any model or data the tests download first.
-3. Make a test commit from a delegate worktree.
-4. If agents will push, run `git push --dry-run` from the checkout that pushes.
-5. Give the user one list of everything blocked, with the setting each needs. Do not edit settings yourself. For a blocked command with no setting, such as `gh` or a virtual-terminal program on macOS, list the exact command for the user to run in their own terminal.
-6. If a changed network setting has no effect, restart the session.
+2. Fetch any model or data the tests download. Then run the project's full test suite once in the sandbox.
+3. If agents will push, run `git push --dry-run origin HEAD:refs/heads/sandbox-check` from the main checkout. It creates no branch and does not prove that the server accepts the push.
+4. Give the user one list of everything blocked, with the setting each needs. Change settings only if the user asks. Where no setting exists, give the exact command for the user to run in their own terminal.
+5. If a changed network setting has no effect, restart the session.
+
+The first delegate's first commit tests committing. Do not make a separate test commit.
 
 Never record a sandbox failure as an expected test error. Its result stays unverified until the command has run outside the sandbox.
 
@@ -161,7 +162,7 @@ Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run of each case):
 
 - A subagent's script committed from worktrees of a clone in an allowed folder.
 - The sandbox refused a subagent's write to the home folder, the same write from a Python child process and from a background command, a write to `/private/tmp`, and a delete of one file in the home folder. `dangerouslyDisableSandbox` changed nothing. The guard refused the unset-variable delete.
-- Local binding worked from a project's `.claude/settings.json`. Settings written under the repository were ignored by a session opened in its parent folder. GitHub access took effect after a restart.
+- Reported by another session, version not recorded: local binding worked from a project's `.claude/settings.json`. Settings written under the repository were ignored by a session opened in its parent folder.
 
 The `onFailure` setting, Linux, Windows, and project settings without user settings were not run.
 
