@@ -12,6 +12,8 @@ Evidence labels used below:
 
 ## Choose a tier
 
+To limit what shell commands can change, see [Agent bounds](../skills/harness/references/agent-bounds.md).
+
 No tier makes a model follow a skill well. The tiers differ in what the host guarantees before the model starts.
 
 | Tier | What the host guarantees | What it does not guarantee | How you notice a failure |
