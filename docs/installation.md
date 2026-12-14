@@ -101,7 +101,7 @@ Version 1, observed on Claude Code 2.1.341 on macOS. Unless a note says otherwis
 
 A script once ran a recursive delete with an empty variable and removed files outside its folder. A role description such as "read-only" does not stop that. Harness changes no settings and needs none of this.
 
-For Claude Code, turn on the built-in sandbox in your user settings with `sandbox.enabled`. If tests start local servers, also set `sandbox.network.allowLocalBinding` (macOS). It lets sandboxed commands listen on local ports, so other programs on the machine may connect to them.
+For Claude Code, turn on the built-in sandbox in your user settings with `sandbox.enabled`. If tests start local servers, also set `sandbox.network.allowLocalBinding` (macOS). Servers started this way may be reachable from other machines, and a local service without a login could act outside the sandbox.
 
 ```json
 {
@@ -114,9 +114,9 @@ For Claude Code, turn on the built-in sandbox in your user settings with `sandbo
 
 Two ways to separate delegates:
 
-1. **Everyday: a worktree per delegate**, through the host's own isolation. Delegates share one sandbox, so this catches mistakes but may not stop one delegate's script from changing another's files.
-2. **Unattended or risky work: one session per worktree**, for example `claude --worktree <name>`.
+1. **Everyday: a worktree per delegate**, through the host's own isolation. Delegates share one sandbox. It protects files outside the project, but a delegate's script can still change the main checkout and other delegates' worktrees.
+2. **Unattended or risky work: one session per worktree**, for example `claude --worktree <name>`. The sandbox then also blocks changes to the main checkout and other worktrees. You start each session and combine the results yourself.
 
 Commit often. Worktrees share Git history. Codex has its own sandbox and approvals, which were not tested here.
 
-This section follows the vendor pages on [sandboxing](https://code.claude.com/docs/en/sandboxing) and [worktrees](https://code.claude.com/docs/en/common-workflows#run-parallel-claude-code-sessions-with-git-worktrees). Not tested here: whether delegates can commit from host-created worktrees with the sandbox on, and whether separate sessions are isolated from each other.
+This section follows the vendor pages on [sandboxing](https://code.claude.com/docs/en/sandboxing) and [worktrees](https://code.claude.com/docs/en/worktrees). One test on macOS (Claude Code 2.1.346, auto mode, sandbox on, session opened at the repository root) matched both descriptions, and commits worked in both. Linux, Windows, local ports, and other permission modes were not tested.
