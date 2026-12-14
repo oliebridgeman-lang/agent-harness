@@ -1,6 +1,6 @@
 # Issue snapshot
 
-This folder contains 33 detailed tickets grouped by the first part of each ID; closed tickets are removed and noted in the [roadmap](ROADMAP.md), which keeps the source order.
+This folder contains 8 detailed tickets grouped by the first part of each ID; closed tickets are removed and noted in the [roadmap](ROADMAP.md), which keeps the source order.
 
 **Snapshot date:** 2026-12-07.
 
