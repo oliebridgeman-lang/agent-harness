@@ -96,8 +96,10 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
 2. From the main checkout, create the clone, or reuse it if it exists. Keep it outside the project, where the sandbox can refuse writes to `.git/config` and `.git/hooks`.
 
    ```sh
-   git clone . ~/my-project-agents/clone
+   git clone -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" . ~/my-project-agents/clone
    ```
+
+   The `-c` options copy the commit identity, because a clone leaves out local Git settings. First run `git config user.name` and `git config user.email` in the main checkout. If either prints nothing, ask the user. Do not make up an identity.
 
 3. Make one worktree and branch per delegate. Replace `main` with the base branch. The clone's `origin` is the main checkout, so update that branch there first.
 
@@ -106,7 +108,7 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
    git -C ~/my-project-agents/clone worktree add --no-track -b ticket-1 ~/my-project-agents/ticket-1 origin/main
    ```
 
-4. Start one delegate. Start the others after its first commit succeeds. If it fails, stop and report it.
+4. Start one delegate and wait for its first commit, even if the task asks for parallel work, so a setup fault stops one delegate and not all of them. Then start the others together. If the commit fails, stop and report it.
 5. Brief each delegate with its worktree path. It commits there and does not push.
 6. From the main checkout, fetch each finished branch, then remove its worktree. Push and open PRs from the main checkout.
 
@@ -117,7 +119,7 @@ Use this before a delegate commits in a worktree with the sandbox on. When the s
 
    The fetch fails if `ticket-1` is checked out in the main checkout, or if the delegate rewrote commits you already fetched. Do not force it.
 
-A clone leaves out uncommitted and ignored files such as `.env`, local Git settings, and hooks. Copy what a delegate needs. `allowWrite` covers shell commands only, so the Write and Edit tools can still need permission for the folder. If the user does not approve the folder, run one ticket at a time in the main checkout.
+A clone also leaves out hooks, uncommitted changes, and ignored files such as `.env`. Copy what a delegate needs. `allowWrite` covers shell commands only, so the Write and Edit tools can still need permission for the folder. If the user does not approve the folder, run one ticket at a time in the main checkout.
 
 Observed on macOS with Claude Code 2.1.346 (2026-12-14, one run per session): a Haiku subagent ran a script that made a clone and three worktrees in an allowed folder and committed in all three in parallel. With the session opened at the repository root, a write to the repository's own `.git/worktrees` was refused. With it opened in the folder above, that write was not refused. The fetch and remove commands ran only in a throwaway repository. The Write and Edit tools were not run in this layout.
 
