@@ -29,3 +29,15 @@ Work on customized skills in this source repository. Installed copies are update
 Use `main` for personally selected current skills and immutable release tags for reproducible project installations. Commit the CLI-generated `skills-lock.json` and installed project skill files with the consuming project. Follow [versioning.md](versioning.md) for release and update decisions.
 
 Personal and work clones may use different selections. Shared assets should not depend on employer-private content; work-only instructions should remain in an approved work repository.
+
+## Operating system support
+
+This table covers the scripts that depend on the operating system. "Not run on this fork" means no run of that cell is recorded. "Run" means it was run on macOS.
+
+| Script | Linux | macOS | Windows |
+|---|---|---|---|
+| `acceptance.mjs` ([acceptance record](../skills/harness/references/acceptance-record.md)) | Not run on this fork. CI uses `ubuntu-latest`. | Run: `scripts/tests/test_acceptance.py` passes. | Unknown |
+| `run_lane.py` ([isolated lanes](../skills/harness/references/isolated-lanes.md)) | Supported. Not run on this fork. | Returns `unsupported`. Only the refusal tests run. | Returns `unsupported`. Not run. |
+| `audit.py` adapter ([audit registration](../skills/harness/references/audit-registration.md)) | Kills the process group. Not run on this fork. | Kills the process group. The Linux-only test is skipped, so this is unverified. | Terminates the direct process only. Not run. |
+| control-cli ([PTY recipe](../skills/control-cli/SKILL.md)) | Not run on this fork. | Run: `scripts/tests/test_control_cli.py`. | Test skipped. Unknown. |
+| Statechart ([skill](../skills/statechart/SKILL.md)) | Not run on this fork. CI and [README](../README.md) name Linux. | Run: `npm run test:statechart`. | Launch command documented. Not run. |

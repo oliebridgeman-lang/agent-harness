@@ -174,7 +174,7 @@ Limits and failure modes:
 - Keep the header off the required skill. With the header, the `Skill` call is refused and the gate cannot open. Whether `PostToolUse` fires for a refused call is untested.
 - If both `CLAUDE.md` and `AGENTS.md` exist, Claude Code 2.1.341 loads only `CLAUDE.md`.
 
-Tier 3. In an install from this fork, the header is gone, so the model sees every installed skill in its list and may call the `Skill` tool. This was observed as a listing on 2.1.345. On 2.1.341 a prompt that directed the search found a skill by description. The rate without that direction is unknown. The context cost of the longer list is unknown.
+Tier 3. In an install from this fork, the header is gone, so the model sees every installed skill in its list and may call the `Skill` tool. This was observed as a listing on 2.1.345. On 2.1.341 a prompt that directed the search found a skill by description. The rate without that direction is unknown. On Claude Code 2.1.345 with Sonnet, listing the 46 extra skills added 3,669 input tokens (about 18.7%) to the first call in two plugin-matched pairs. In two observed runs the host sent the list again mid-session, so a long session can pay more than once.
 
 ## Codex
 
