@@ -96,3 +96,26 @@ Version 1, observed on Claude Code 2.1.341 on macOS. Unless a note says otherwis
 - **Acceptance and delegate worktrees.** `acceptance run` fails with "actual worktree is dirty" when `git status --untracked-files=all` lists anything. In one run, a delegate with worktree isolation wrote a file. The host kept that worktree and its branch under `.claude/worktrees/` in the project root, untracked. In a no-model simulation with `git worktree add`, a worktree at that path made `acceptance run` fail. The two results were not run together, so the combined effect is inferred. Whether the host keeps only worktrees that hold changes is untested. Before every acceptance run, merge or apply each delegate's branch. Then remove its worktree with the [worktree cleanup playbook](../skills/harness/playbooks/worktree-cleanup.md). Do not add an entry for `.claude/worktrees/` to `.git/info/exclude`. It is persistent and hides later delegate worktrees from the dirty check.
 - **Retro.** [Retro](../skills/retro/SKILL.md) reads "session logs on this machine". With persistence on, this host writes them to `~/.claude/projects/<project-slug>/*.jsonl`. The records include the fields `accountUuid` and `organizationUuid`. These field names come from a structure-only scan of earlier persisted sessions; their host version was not recorded. Do not paste raw record lines into a retro. Redaction and retention were not tested.
 - **Instruction files.** When a project held both `CLAUDE.md` and `AGENTS.md`, only the `CLAUDE.md` content reached the agent. `AGENTS.md` loaded when it was the only file. In a project with both files, put required rules in `CLAUDE.md`.
+
+## Optional: limit what agents can change
+
+A script once ran a recursive delete with an empty variable and removed files outside its folder. A role description such as "read-only" does not stop that. Harness changes no settings and needs none of this.
+
+For Claude Code, turn on the built-in sandbox in your user settings with `sandbox.enabled`. If tests start local servers, also set `sandbox.network.allowLocalBinding` (macOS). Servers started this way may be reachable from other machines, and a local service without a login could act outside the sandbox. In auto mode, Claude can rerun a blocked command outside the sandbox without asking you. Setting `sandbox.allowUnsandboxedCommands` to `false` prevents that.
+
+```json
+{
+  "sandbox": {
+    "enabled": true
+  }
+}
+```
+
+Two ways to separate delegates:
+
+1. **Everyday: a worktree per delegate**, through the host's own isolation. Delegates share one sandbox. It stops shell commands from changing most files outside the project, but a delegate's script can still change the main checkout and other delegates' worktrees.
+2. **Long or risky work: one session per worktree**, for example `claude --worktree <name>`. The sandbox then also blocks shell changes to files in the main checkout and other worktrees. You start each session and combine the results yourself.
+
+The sandbox does not limit Claude's file tools or most reads, and is not enough alone for [fully unattended runs](https://code.claude.com/docs/en/sandbox-environments). Commit often. Worktrees share branches and Git history. Codex has its own sandbox and approvals, which were not tested here.
+
+This section follows the vendor pages on [sandboxing](https://code.claude.com/docs/en/sandboxing) and [worktrees](https://code.claude.com/docs/en/worktrees). One test on macOS (Claude Code 2.1.346, auto mode, sandbox on, `allowUnsandboxedCommands` off, session opened at the repository root) matched both descriptions, and commits worked in both. Deletes, Linux, Windows, local ports, and other permission modes were not tested.
