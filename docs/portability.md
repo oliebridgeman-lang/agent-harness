@@ -29,3 +29,15 @@ Work on customized skills in this source repository. Installed copies are update
 Use `main` for personally selected current skills and immutable release tags for reproducible project installations. Commit the CLI-generated `skills-lock.json` and installed project skill files with the consuming project. Follow [versioning.md](versioning.md) for release and update decisions.
 
 Personal and work clones may use different selections. Shared assets should not depend on employer-private content; work-only instructions should remain in an approved work repository.
+
+## Operating system support
+
+This table covers the main skill scripts whose behaviour or test evidence differs by operating system. "Run" means a run is recorded on this fork. "Not run" means none is recorded. "Unknown" means the behaviour has not been established. GitHub Actions has not run on this fork.
+
+| Script | Linux | macOS | Windows |
+|---|---|---|---|
+| `acceptance.mjs` ([acceptance record](../skills/harness/references/acceptance-record.md)) | Not run on this fork. | Run: `scripts/tests/test_acceptance.py` passes. | Unknown |
+| `run_lane.py` ([isolated lanes](../skills/harness/references/isolated-lanes.md)) | Not run on this fork. The only supported system. | Returns `unsupported`. Only the refusal tests run. | Not run. The code returns `unsupported`. |
+| `audit.py` adapter ([audit registration](../skills/harness/references/audit-registration.md)) | Not run on this fork. The code kills the process group. | The code kills the process group. The test that proves it is Linux-only and is skipped. | Not run. The code kills only the direct process. |
+| control-cli ([PTY recipe](../skills/control-cli/SKILL.md)) | Not run on this fork. | Run: `scripts/tests/test_control_cli.py` passes outside the Claude Code sandbox. Inside it, the test fails with `out of pty devices` ([agent bounds](../skills/harness/references/agent-bounds.md)). | Unknown. The test is skipped. |
+| Statechart ([skill](../skills/statechart/SKILL.md)) | Not run on this fork. The [README](../README.md) test instructions name Linux. | Run, per the fork notes in the [README](../README.md). | Launch command documented. Not run. |
