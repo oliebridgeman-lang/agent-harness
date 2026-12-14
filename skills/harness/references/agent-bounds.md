@@ -1,6 +1,6 @@
 # Agent bounds
 
-Use this at the start of work in a project, before an agent runs shell commands or delegates. Read [Delete rules](#delete-rules) before you create temporary folders, write a script that deletes, or brief a delegate that will do either.
+Use this at the start of work in a project, before an agent runs shell commands or delegates. Read [Delete rules](#delete-rules) before you create temporary folders, write a script that deletes, or brief a delegate that will do either. Read [Parallel delegates in worktrees](#parallel-delegates-in-worktrees) before a delegate commits in a worktree.
 
 A role description does not limit an agent. A review agent briefed as read-only once ran a script containing `rm -rf $B/*` with `B` empty, and the shell expanded it to every top-level folder on the disk. The script had loaded its setup with `source <(...)`, which usually loads nothing on the bash 3.2 that macOS ships and reports no error. Settings enforced by the host and the operating system apply to every agent, whatever its brief says.
 
@@ -18,7 +18,7 @@ A role description does not limit an agent. A review agent briefed as read-only 
 | `sandbox.enabled` | Limits writes and deletes by shell commands, and everything they start, to the project, the host's temporary folder, and the folders you list. Covers the main agent and its subagents. | Operating system |
 | `sandbox.failIfUnavailable` | Stops Claude Code from starting when the sandbox cannot start. Without it, commands run unprotected. | Host |
 | `sandbox.allowUnsandboxedCommands: false` | Ignores an agent's request to run a command outside the sandbox. | Host |
-| `sandbox.filesystem.allowWrite` | Adds folders that commands may change, such as worktrees outside the project. Each entry widens the bounds. | Operating system |
+| `sandbox.filesystem.allowWrite` | Adds folders that commands may change, such as [a clone for parallel delegates](#parallel-delegates-in-worktrees). Each entry widens the bounds. | Operating system |
 | `sandbox.network.allowedDomains` | Adds sites that commands may reach without a prompt. | Host proxy |
 | `delete_guard.py` hook | Refuses recursive `rm` and deleting `find` commands that are broad, or that become broad when a variable is empty, and tells the agent how to fix them. | Host, before the command runs |
 | [Delete rules](#delete-rules) | Tell the agent how to delete safely. | Nothing |
@@ -27,6 +27,7 @@ The sandbox is the main protection against accidents. The vendor says it is not 
 
 **Not covered**
 
+- Reading. The sandbox limits changes and deletes. Commands can still read most files outside the project.
 - Deletes inside the project or the host's temporary folder that the guard does not recognize. Other sessions can share that temporary folder. Commit or back up before a long unattended run.
 - The Write and Edit tools, hooks, MCP servers, and commands the user runs with `!`. Permission rules govern the file tools.
 - Commands that match `sandbox.excludedCommands`. They run outside the sandbox.
@@ -41,7 +42,7 @@ The sandbox is the main protection against accidents. The vendor says it is not 
 | User settings, `~/.claude/settings.json` | Every project on the machine | The protection itself. A delete can reach past the project it starts in. |
 | Project settings, `.claude/settings.json` | That project, for everyone who uses it | Extra folders and domains the project needs, and protection for people without user settings. |
 
-A project's settings can turn `enabled` or `failIfUnavailable` off again. Only managed settings prevent that.
+A project's settings can turn `enabled` or `failIfUnavailable` off again. Only managed settings prevent that. Claude Code reads `.claude/settings.json` from the folder where you open it, so open it at the repository root.
 
 1. Copy `scripts/delete_guard.py` from this package to `~/.claude/hooks/delete_guard.py`.
 2. Merge this into the user settings. Keep the existing keys.
@@ -64,7 +65,7 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
    }
    ```
 
-3. Put the same `sandbox` block in the project settings, with the folders and domains the project needs. Name the narrowest folders and domains. A command can send data to any domain you allow. On Linux and WSL2 a folder must exist before its entry has any effect. The vendor documents that a `false` in user settings enforces `allowUnsandboxedCommands`. It does not say so for project settings.
+3. Put the same `sandbox` block in the project settings, with the folders and domains the project needs. Name the narrowest folders and domains. Put entries only you need in `.claude/settings.local.json`. A command can send data to any domain you allow. On Linux and WSL2 a folder must exist before its entry has any effect. The vendor documents that a `false` in user settings enforces `allowUnsandboxedCommands`. It does not say so for project settings.
 
    ```json
    {
@@ -72,7 +73,7 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
        "enabled": true,
        "failIfUnavailable": true,
        "allowUnsandboxedCommands": false,
-       "filesystem": {"allowWrite": ["../my-project.worktrees"]},
+       "filesystem": {"allowWrite": ["~/my-project-agents"]},
        "network": {"allowedDomains": ["github.com"]}
      }
    }
@@ -80,13 +81,48 @@ A project's settings can turn `enabled` or `failIfUnavailable` off again. Only m
 
 4. Copy the guard again after you update Harness. The installed copy does not update itself.
 
-Expect some commands to need an entry at first. Package managers write to caches in the home folder, such as `~/.npm`, and Claude Code 2.1.346 kept `.git/worktrees` read-only, so `git worktree add` and `remove` fail inside the sandbox. On macOS, `gh` could not verify certificates or read its sign-in, and programs that open a virtual terminal failed with `out of pty devices`. Ask the user to run such a command outside the sandbox, and do not count its failure inside the sandbox as a regression until it also fails outside.
+Expect some commands to need an entry at first. Package managers write to caches in the home folder, such as `~/.npm`. In Claude Code 2.1.346 the sandbox kept `.git/worktrees` of the repository the session was opened in read-only, so `git worktree add`, `remove`, and a commit from a linked worktree failed there. [Parallel delegates in worktrees](#parallel-delegates-in-worktrees) avoids that. On macOS, `gh` could not verify certificates or read its sign-in, and programs that open a virtual terminal failed with `out of pty devices`. Ask the user to run such a command outside the sandbox, and do not count its failure inside the sandbox as a regression until it also fails outside.
 
 The vendor documents macOS support with nothing to install, Linux and WSL2 support with `bubblewrap` and `socat`, and no support on native Windows. On native Windows, leave out the whole `sandbox` block and add only the hook, because Claude Code does not start there with `failIfUnavailable`. The guard was not run there. To get the sandbox, use WSL2.
 
 ### Other hosts
 
 Enable the host's own sandbox. `delete_guard.py` reads a JSON object on stdin with `tool_name` (`Bash` or `Monitor`), `cwd`, and `tool_input.command`. It exits 0 to allow and 2 to refuse, with the reason on stderr, and refuses input it cannot read. [Codex hooks](https://developers.openai.com/codex/hooks) document that shape for shell calls. This was not run.
+
+### Parallel delegates in worktrees
+
+Use this before a delegate commits in a worktree with the sandbox on. When the session is open in the project, the sandbox keeps the project's `.git/worktrees` read-only. Commits from its worktrees, including those the host creates under `.claude/worktrees/`, then fail on `index.lock`. Use a separate clone in one approved folder.
+
+1. Check that `~/my-project-agents` is in `sandbox.filesystem.allowWrite` ([setup, step 3](#claude-code)). If it is not, ask the user to add it. Do not edit settings yourself.
+2. From the main checkout, create the clone, or reuse it if it exists.
+
+   ```sh
+   git clone -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" . ~/my-project-agents/clone
+   ```
+
+   First run `git config user.name` and `git config user.email` in the main checkout. If either prints nothing, ask the user. Do not make up an identity.
+
+3. Make one worktree and branch per delegate. Replace `main` with the base branch. The clone's `origin` is the main checkout, so update that branch there first.
+
+   ```sh
+   git -C ~/my-project-agents/clone fetch origin
+   git -C ~/my-project-agents/clone worktree add --no-track -b ticket-1 ~/my-project-agents/ticket-1 origin/main
+   ```
+
+4. Start one delegate and wait for its first commit, even if the task asks for parallel work, so a setup fault stops one delegate and not all of them. Then start the others together. If the commit fails, stop and report it.
+5. Brief each delegate with its worktree path. It commits there and does not push.
+6. From the main checkout, fetch each finished branch, then remove its worktree. Push and open PRs from the main checkout.
+
+   ```sh
+   git fetch ~/my-project-agents/clone ticket-1:ticket-1 &&
+     git -C ~/my-project-agents/clone worktree remove ~/my-project-agents/ticket-1
+   ```
+
+   If the fetch is refused, report it. Do not force it.
+
+A clone leaves out hooks, uncommitted changes, and ignored files such as `.env`. If the user does not approve the folder, run one ticket at a time in the main checkout.
+
+Observed on macOS with Claude Code 2.1.346 (2026-12-14): delegates committed from this layout and both branches were fetched back. Writes to the home folder and the project's `.git/worktrees` stayed blocked.
 
 ### Check the setup
 
