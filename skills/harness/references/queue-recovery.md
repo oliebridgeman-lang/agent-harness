@@ -59,6 +59,8 @@ A completed action requires a receipt and never becomes a retry instruction.
 A dispatch receipt proves that the worker was assigned. Pickup resumes an
 unfinished unit even when every recorded action has a receipt. Record the unit's
 terminal state when its assignment finishes.
+Pickup holds a unit recorded as `abandoned` or `zombie-reconciled` and leaves its
+scope free for other units. To resume that unit, set its state to `building` first.
 
 Checkpoint writes `checkpoint.json` atomically under the existing process lock.
 It captures the unit table, exact-head verification ledger, frontier, gates,
