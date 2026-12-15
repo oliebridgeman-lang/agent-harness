@@ -2,7 +2,7 @@
 
 Use this runbook to make a host apply a skill reliably in a project. It covers Claude Code, Codex, Cursor, and GitHub Copilot. Every step is project-local. Do not install into user-wide directories.
 
-This fork removes `disable-model-invocation: true` from the 46 skills that carry it upstream, so installs from this fork's `main` can use tier 3 on Claude Code. Tagged releases come from upstream and keep the header. See [Fork customizations](../README.md#fork-customizations) and [Install Harness](installation.md#install-harness).
+This fork removes `disable-model-invocation: true` from the 46 skills that carry it upstream, so installs from this fork's `main` can use tier 3 on Claude Code. Tagged releases come from upstream and keep the header. See [Fork customizations](../README.md#fork-customizations) and [Install Harness](installation.md#install-harness). To put the header back on one skill, see [Restore the header on one skill](#restore-the-header-on-one-skill).
 
 Evidence labels used below:
 
@@ -43,6 +43,15 @@ Use tier 1 for a skill that must run. Add tier 2 when a missing skill must stop 
    ```
 
    Replace the directory for your host. No output means the header is absent.
+
+## Restore the header on one skill
+
+On Claude Code the line `disable-model-invocation: true` leaves the skill out of the model's list and refuses the model's `Skill` call (observed in 2.1.341 and 2.1.345). You can still type `/skill-name`.
+
+- **When.** Consider it for a specialist skill that no other skill routes to and that you only want to start yourself. Do not add it to `harness` or to a skill Harness routes to, because the routing then points at a skill the model may not load. A skill counts as routed when its name appears in bold, as `**name**`, in a Markdown file under `skills/harness/`. Check with `grep -rl '\*\*skill-name\*\*' skills/harness`. No output means it is not routed. Harness routes 36 of the 46 skills that carried the header.
+- **Local install.** Add `disable-model-invocation: true` to the frontmatter of the installed copy's `SKILL.md`. A later reinstall from this fork removes it again. Confirm with the `grep -l` command in [Prepare the project](#prepare-the-project).
+- **This repository.** `scripts/check.py` fails on any line that starts with `disable-model-invocation:`, with any value, in the frontmatter of any `skills/<name>/SKILL.md`. It does this on purpose, so an upstream update cannot bring the line back silently. Restoring it in the fork needs a deliberate change to that check and to the matching entry in `registry/skills.json`.
+- **Cost.** The measured 3,669 input tokens (about 18.7%) on the first call, under Tier 3 in [Claude Code](#claude-code), is the upper bound for all 46 skills. One skill saves only its own description.
 
 ## Host matrix
 
