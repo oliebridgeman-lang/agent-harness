@@ -21,8 +21,8 @@
       ]
     },
     "grill-me": {
-      "maintenance_notes": "Use a subagent with a fresh context window for environmental fact gathering. Local name and description. Existing design-tree rounds and user-owned decisions. Preserves local invocation policy and configured host model/tool bindings.",
-      "reviewed_on": "2026-12-04",
+      "maintenance_notes": "Use a subagent with a fresh context window for environmental fact gathering. Local name and description. Existing design-tree rounds and user-owned decisions. Preserves local invocation policy and configured host model/tool bindings. Adopts the source rule that a session is done only when every fact is looked up.",
+      "reviewed_on": "2026-12-21",
       "sources": [
         {
           "id": "matt-pocock-grilling",
@@ -33,8 +33,8 @@
             "skills/productivity/grilling/"
           ],
           "baseline_revision": "d81f3a183412e71a5b1e84ca21bc1a35eea03a60",
-          "last_reviewed_revision": "72188b29f453b07d5759c56e303e1542cb1cea92",
-          "last_incorporated_revision": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
+          "last_reviewed_revision": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "last_incorporated_revision": "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
         }
       ]
     },
@@ -847,8 +847,8 @@
       ]
     },
     "wayfinder": {
-      "maintenance_notes": "Adapts Matt Pocock's Wayfinder from skills/engineering/wayfinder/ to skills/wayfinder/. The local charting step claims research tickets on the unblocked frontier before dispatch. Retains the upstream agent configuration and fresh context for each research subagent. Keeps planning by default, decision-ticket types, tracker-native relationships, human participation, research delegation, and one-ticket-per-session behavior. Omits the standalone upstream LICENSE at the user's request; source attribution remains in this registry. The source assumes a host Skill tool, grilling, domain-modeling, research, prototype, setup-matt-pocock-skills, and configured tracker operations; these are not bundled or automatically installed. Harness's grill-me and Prototype playbook are not substituted. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke it; Harness routes 36 of the 46 skills that carried it. Codex agents/openai.yaml stays unchanged.",
-      "reviewed_on": "2026-12-04",
+      "maintenance_notes": "Adapts Matt Pocock's Wayfinder from skills/engineering/wayfinder/ to skills/wayfinder/. The local charting step claims research tickets on the unblocked frontier before dispatch. Retains the upstream agent configuration and fresh context for each research subagent. Keeps planning by default, decision-ticket types, tracker-native relationships, human participation, research delegation, and one-ticket-per-session behavior. Omits the standalone upstream LICENSE at the user's request; source attribution remains in this registry. The source assumes a host Skill tool, grilling, domain-modeling, research, prototype, setup-matt-pocock-skills, and configured tracker operations; these are not bundled or automatically installed. Harness's grill-me and Prototype playbook are not substituted. Fork customization: removes the `disable-model-invocation: true` front-matter line so Claude Code can model-invoke it; Harness routes 36 of the 46 skills that carried it. Codex agents/openai.yaml stays unchanged. Adopts the source rules that research always blocks a grilling ticket, that a map is not done until Not yet specified is empty, and that resolved decisions go under the Decisions so far heading.",
+      "reviewed_on": "2026-12-21",
       "sources": [
         {
           "id": "matt-pocock-wayfinder",
@@ -859,8 +859,8 @@
             "skills/engineering/wayfinder/"
           ],
           "baseline_revision": "8295b8e10d4cdb6cce772a56dda7b7c37075074d",
-          "last_reviewed_revision": "5da0a4333732cf4228a9a8cdb3559d0032ae96ef",
-          "last_incorporated_revision": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"
+          "last_reviewed_revision": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+          "last_incorporated_revision": "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
         }
       ]
     },
