@@ -1,0 +1,18 @@
+# Upstream investigation roadmap
+
+**Snapshot date:** 2026-12-21
+
+| ID and initiative | Priority | Depends on | Status and evidence | Next action |
+| --- | --- | --- | --- | --- |
+| [AH-UP-1.0 — Upstream Capability Reuse, Federation & Dependency Governance](tickets/upstream/anthropics/1.0.md) | P1, parent | AH-0.1, 0.6; AH-0.7 for approved comparisons; child findings for synthesis | Proposed. Existing skill provenance and approval-driven monitoring provide a baseline; broader capability management remains a hypothesis. | Freeze comparison pin, agree evidence format, reconcile native/external capabilities and consolidate dispositions. |
+| [AH-UP-1.1 — Claude Code Playground](tickets/upstream/anthropics/1.1.md) | P1 | 1.0 evidence contract | Source identified. Maintainer describes examples as unsupported; no pinned audit. | Pin examples and inspect hooks, settings, workflows, skills and mods against existing controls. |
+| [AH-UP-1.2 — Agent Skills](tickets/upstream/anthropics/1.2.md) | P1 | 1.0 evidence contract | Source identified. Specification, template and example skills advertised; portability and licensing unverified at component level. | Pin spec and candidate skills; compare discovery, packaging, provenance and host routing. |
+| [AH-UP-1.3 — Official Claude Plugins](tickets/upstream/anthropics/1.3.md) | P1 | 1.0 evidence contract; review related skill candidates from 1.2 | Source identified. Marketplace and plugin layout advertised; ABCD mapping is a hypothesis. | Pin catalog and selected plugins; map review/verification coverage and permissions. |
+| [AH-UP-1.4 — Claude Quickstarts](tickets/upstream/anthropics/1.4.md) | P1 | 1.0 evidence contract; AH-0.7 for any comparator run | Source identified. Autonomous coding and PR review examples advertised; no proven equivalent delivery or recovery behavior. | Pin example implementations and compare orchestration, state, acceptance and recovery seams. |
+| [AH-UP-1.5 — Launch Your Agent](tickets/upstream/anthropics/1.5.md) | P2 | 1.0 evidence contract; AH-1.2 capability map; 1.4 for overlapping managed execution | Source identified. Managed-agent lifecycle workflow advertised; no backend feasibility or cost evidence. | Pin workflow and API assumptions; compare optional backend and independent tooling paths. |
+| [AH-UP-1.6 — Knowledge Work Plugins](tickets/upstream/anthropics/1.6.md) | P2 | 1.0 evidence contract; 1.3 plugin boundary | Source identified. Cowork-oriented domain bundles and connectors advertised; no project-boundary assessment. | Pin relevant product/engineering examples; map lifecycle value, permissions and isolation. |
+| [AH-UP-1.7 — Prompt Engineering Tutorial](tickets/upstream/anthropics/1.7.md) | P3 | 1.0 evidence contract; 1.2 for overlapping instruction guidance | Source identified. Educational exercises are model-specific examples; no measured local improvement. | Select narrowly applicable patterns and specify falsifying instruction-quality probes. |
+
+The P1 children can begin read-only source inspection in parallel once the parent evidence contract is established. P2/P3 priorities reflect the initial conversation and may be revised only on documented evidence. Parent completion depends on a decision for each child, including justified deferment or rejection. Record shared findings once and reference them across tickets. Any controlled trials require the existing AH-0.7 Gate 0 and separate approval.
+
+The existing 44-item roadmap remains the source of truth for its AH IDs. This branch provides research work contracts and a candidate upstream decision register for review.
