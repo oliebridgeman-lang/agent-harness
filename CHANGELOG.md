@@ -5,6 +5,7 @@
 - Upstream review comments lead with what changed, why upstream changed it when known, and what approval does.
 - Add Jane Street’s `socratic-tutor` for guided practice, spaced review, and a final assessment.
 - Add `agent-instruction-audit` to replace enforceable agent-facing prose with checks and test what to keep through blinded ablation.
+- `agent-instruction-audit` makes no cut when the smallest set scores too close to the maximum for a larger set to win.
 - The upstream worker identifies CI prerequisites that need a maintainer and can resume the original approval after the prerequisite lands.
 
 - Statechart audits Lean 4.34.1 proofs. PR CI runs a live proof audit and checks a TLA+ counterexample with TLC.

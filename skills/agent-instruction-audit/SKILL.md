@@ -27,7 +27,7 @@ Build three clean commits from the common baseline. Verify that the diffs betwee
 | B | Concise project domain facts and judgment retained as candidates |
 | C | Minimal root instructions only, with zero skills, extra rules, or agent docs |
 
-Use a fixed score scale and define how probe outcomes and judge points combine. A default rule on a 10-point scale is to take the median of three replicates per task and average the task medians with equal weight. Start with C, then compare B and A in that order. Keep a larger set only if it beats the smallest set retained so far by at least 2 points and satisfies the preregistered critical checks. Record any minimum score needed for a valid pruning decision.
+Use a fixed score scale and define how probe outcomes and judge points combine. A default rule on a 10-point scale is to take the median of three replicates per task and average the task medians with equal weight. Start with C, then compare B and A in that order. Keep a larger set only if it beats the smallest set retained so far by at least 2 points and satisfies the preregistered critical checks. Record any minimum score needed for a valid pruning decision. If the smallest set retained so far scores less than the required margin below the top of the scale, no larger set can win. Preregister a new run with harder tasks, or make no cut based on that comparison.
 
 ## Run and grade
 
