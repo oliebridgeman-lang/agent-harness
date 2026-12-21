@@ -30,6 +30,7 @@
 - The upstream monitor can publish large review queues in verified parts. Update the installed reviewer before using multipart queues. It now runs the exact GitHub CLI selected during installation.
 - Statechart installations contain the runtime and license. The full test corpus stays in the repository. Release commits reuse one set of collection and Statechart checks on `main`.
 - The installation guide groups project pins, upgrades, and rollback. The Feature playbook uses one implementer and independent review when a change follows an established pattern within one component.
+- `grill-me` finishes only when every fact is looked up. `wayfinder` always discusses research findings with the user, asks how to turn unspecified work into tickets when none remain, and records decisions under one heading.
 
 ## v0.1.0 - 2026-11-26
 
