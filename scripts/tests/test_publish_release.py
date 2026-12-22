@@ -4,8 +4,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
+
+from fixtures.bash_support import bash_executable, bash_path
 
 
 PUBLISH = Path(__file__).resolve().parents[1] / "publish_release.sh"
@@ -20,7 +23,7 @@ root = Path(os.environ["RELEASE_FIXTURE"])
 record = root / "release"
 args = sys.argv[1:]
 mode = os.environ.get("GH_FIXTURE_MODE")
-with (root / "calls").open("a") as log:
+with (root / "calls").open("a", encoding="utf-8") as log:
     log.write(json.dumps(args) + "\\n")
 if args[:2] == ["api", "--paginate"]:
     assert args[2:4] == ["repos/fixture/harness/releases?per_page=100", "--jq"]
@@ -28,7 +31,7 @@ if args[:2] == ["api", "--paginate"]:
     if mode == "unavailable":
         sys.exit(1)
     if record.exists():
-        print(record.read_text())
+        sys.stdout.buffer.write((record.read_text(encoding="utf-8") + "\\n").encode())
 elif args[:2] == ["api", "repos/fixture/harness/releases/tags/v0.1.0"]:
     assert args[2:] == ["--jq", "[.draft, .prerelease] | @tsv"]
     if not record.exists():
@@ -37,10 +40,11 @@ elif args[:2] == ["api", "repos/fixture/harness/releases/tags/v0.1.0"]:
     if mode == "delayed" and not first_read.exists():
         first_read.touch()
         sys.exit(1)
-    print(record.read_text())
+    sys.stdout.buffer.write((record.read_text(encoding="utf-8") + "\\n").encode())
 elif args[:2] == ["release", "create"]:
-    assert args[2:] == ["v0.1.0", "--repo", "fixture/harness", "--verify-tag",
-                        "--title", "v0.1.0", "--notes-file", str(root / "notes")]
+    assert args[2:-1] == ["v0.1.0", "--repo", "fixture/harness", "--verify-tag",
+                          "--title", "v0.1.0", "--notes-file"]
+    assert Path(args[-1]).resolve() == (root / "notes").resolve()
     assert not record.exists()
     if mode == "interrupted":
         sys.exit(1)
@@ -58,9 +62,13 @@ else:
 
 class PublishReleaseTests(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
+        temp = tempfile.TemporaryDirectory(prefix="release fixture ")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.upper().startswith(("GIT_", "GH_", "GITHUB_"))}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                        GIT_ALLOW_PROTOCOL="file", GIT_TERMINAL_PROMPT="0")
         self.git("init", "--bare", "origin")
         self.git("init", "work")
         self.git("-C", "work", "config", "user.email", "fixture@example.invalid")
@@ -70,20 +78,25 @@ class PublishReleaseTests(unittest.TestCase):
         self.earlier = self.git("-C", "work", "rev-parse", "HEAD")
         self.git("-C", "work", "commit", "--allow-empty", "-m", "release")
         self.head = self.git("-C", "work", "rev-parse", "HEAD")
-        (self.root / "gh").write_text(GH)
-        (self.root / "gh").chmod(0o755)
+        (self.root / "gh.py").write_text(GH, encoding="utf-8", newline="\n")
+        (self.root / "bash-env").write_text(
+            'gh() { "$RELEASE_PYTHON" "$RELEASE_GH_SCRIPT" "$@"; }\n',
+            encoding="utf-8", newline="\n")
         self.notes = self.root / "notes"
-        self.notes.write_text("### Changes\n\n- Preserve notes with UTF-8: café.\n")
+        self.notes.write_text("### Changes\n\n- Preserve notes with UTF-8: café.\n", encoding="utf-8")
 
     def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True,
+        return subprocess.run(["git", *args], cwd=self.root, env=self.env, check=True, capture_output=True,
                               text=True).stdout.strip()
 
     def publish(self, mode="", status=0, sha=None, version=TAG, notes=None):
-        env = {**os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
-               "GH_REPO": REPO, "GH_FIXTURE_MODE": mode, "RELEASE_FIXTURE": str(self.root),
-               "EARLIER_SHA": self.earlier}
-        result = subprocess.run(["bash", str(PUBLISH), version, sha or self.head, str(notes or self.notes)],
+        env = {**self.env, "BASH_ENV": bash_path(self.root / "bash-env"), "GH_REPO": REPO,
+               "GH_FIXTURE_MODE": mode, "RELEASE_FIXTURE": str(self.root), "EARLIER_SHA": self.earlier,
+               "RELEASE_PYTHON": bash_path(sys.executable), "RELEASE_GH_SCRIPT": bash_path(self.root / "gh.py")}
+        # Git Bash's igncr handles Git's Windows checkout line endings.
+        options = ["-o", "igncr"] if os.name == "nt" else []
+        result = subprocess.run([bash_executable(), *options, bash_path(PUBLISH), version, sha or self.head,
+                                 bash_path(notes or self.notes)],
                                 cwd=self.root / "work", env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result
