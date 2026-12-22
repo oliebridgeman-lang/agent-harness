@@ -1,15 +1,22 @@
 from datetime import datetime, timedelta, timezone
+from contextlib import redirect_stderr, redirect_stdout
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import tempfile
+import time
+import types
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills/harness/scripts/orch.py"
+orch = types.ModuleType("recovery_orch")
+exec(compile(SCRIPT.read_text(), str(SCRIPT), "exec"), orch.__dict__)
 
 
 class RecoveryTests(unittest.TestCase):
@@ -24,27 +31,11 @@ class RecoveryTests(unittest.TestCase):
         self.forge_log = self.root / "forge.log"
         self.forge = {"10": {"number": 10, "headRefOid": "a" * 40, "state": "OPEN", "isCrossRepository": False}}
         self.forge_file.write_text(json.dumps(self.forge))
-        gh = self.bin / "gh"
-        gh.write_text(f"#!{sys.executable}\n" + """import json, os, pathlib, sys
-arguments = sys.argv[1:]
-with open(os.environ['RECOVERY_FORGE_LOG'], 'a') as stream:
-    stream.write(json.dumps(arguments) + '\\n')
-if arguments[:2] != ['pr', 'view'] or arguments[3:5] != ['--repo', 'fixture/repo']:
-    sys.exit(9)
-source = pathlib.Path(os.environ['RECOVERY_FORGE_FILE'])
-rows = json.loads(source.read_text())
-row = rows.get(arguments[2])
-if isinstance(row, list):
-    rows[arguments[2]] = row[1:]
-    source.write_text(json.dumps(rows))
-    row = row[0]
-if row is None:
-    sys.exit(4)
-print(json.dumps(row))
-""")
-        gh.chmod(0o755)
-        self.env = {**os.environ, "PATH": str(self.bin) + os.pathsep + os.environ.get("PATH", ""),
-                    "RECOVERY_FORGE_FILE": str(self.forge_file), "RECOVERY_FORGE_LOG": str(self.forge_log)}
+        self.env = dict(os.environ)
+        self.reviews = {}
+        self.review_count = 0
+        self.review_events = {}
+        self.forge_delay = 0
         self.call("init")
         self.call("unit", "add", "u1", "--track", "build", "--brief", "briefs/original.md")
         self.call("unit", "set", "u1", "--state", "building", "--pr", "10", "--sha", "a" * 40)
@@ -62,11 +53,69 @@ print(json.dumps(row))
                 "next_actions": [{"id": "verify-current-head", "kind": "local", "status": "planned", "receipt": None}]}
 
     def call(self, *arguments, code=0):
-        result = subprocess.run([sys.executable, str(SCRIPT), "--store", str(self.store),
-                                 *arguments, "--json"], env=self.env, text=True, capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, code, result.stderr + result.stdout)
-        self.assertNotIn("Traceback", result.stderr)
-        return json.loads(result.stdout) if result.stdout else result.stderr
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(orch, "gh_json", side_effect=self.fake_forge), redirect_stdout(out), redirect_stderr(err):
+            result = orch.main(["--store", str(self.store), *arguments, "--json"])
+        self.assertEqual(result, code, err.getvalue() + out.getvalue())
+        return json.loads(out.getvalue()) if out.getvalue() else err.getvalue()
+
+    def fake_forge(self, arguments, repo):
+        if self.forge_delay:
+            time.sleep(self.forge_delay)
+        with self.forge_log.open("a", encoding="utf-8") as log:
+            log.write(json.dumps(arguments) + "\n")
+        if arguments[:2] == ["pr", "view"] and arguments[3:5] == ["--repo", "fixture/repo"]:
+            rows = json.loads(self.forge_file.read_text())
+            row = rows.get(arguments[2])
+            if isinstance(row, list):
+                rows[arguments[2]] = row[1:]
+                self.forge_file.write_text(json.dumps(rows))
+                row = row[0] if row else None
+            if row is not None:
+                return row.copy()
+        if arguments[:1] == ["api"]:
+            parts = arguments[1].split("/")
+            if parts[:4] == ["repos", "fixture", "repo", "pulls"] and len(parts) >= 5:
+                if len(parts) == 7 and parts[5] == "reviews" and int(parts[6]) in self.reviews:
+                    return self.reviews[int(parts[6])].copy()
+                rows = json.loads(self.forge_file.read_text())
+                row = rows.get(parts[4])
+                if len(parts) == 5 and isinstance(row, dict):
+                    return {"number": row["number"], "state": row["state"].lower(),
+                            "head": {"sha": row["headRefOid"]}, "base": {"sha": "b" * 40,
+                            "repo": {"full_name": "fixture/repo"}}, "user": {"id": 1}}
+        raise orch.StoreError("fixture forge unavailable")
+
+    def policy(self, pr=10):
+        return ["--trusted-reviewer", "2", "--author", f"{pr}=1"]
+
+    def trusted_pickup(self, host=None, pr=10):
+        return self.call("pickup", "--host-state", host or self.host_state(), *self.policy(pr))
+
+    def review(self, verdict, head=None, pr=10, supersedes=None):
+        head = head or "a" * 40
+        self.review_count += 1
+        review_id = self.review_count
+        evidence = f"review-{review_id}.md"
+        data = f"Evidence {review_id}: {verdict}".encode()
+        (self.store / evidence).write_bytes(data)
+        prior = self.review_events.get((pr, head), []) if supersedes is None else supersedes
+        claim = {"schema_version": 1, "repository": "fixture/repo", "pr": pr, "head": head,
+                 "base": "b" * 40, "authors": [1], "verdict": verdict,
+                 "evidence_sha256": hashlib.sha256(data).hexdigest(), "supersedes": prior[:]}
+        state = {"unit-test-verified": "APPROVED", "live-ui-verified": "APPROVED",
+                 "verifier-failed": "CHANGES_REQUESTED", "verifier-blocked": "COMMENTED",
+                 "type-check-only": "COMMENTED"}[verdict]
+        submitted = datetime(2020, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=review_id)
+        self.reviews[review_id] = {"id": review_id, "user": {"id": 2, "login": "reviewer"},
+                                   "submitted_at": submitted.isoformat(), "commit_id": head, "state": state,
+                                   "body": "<!-- harness-verdict-v1 -->\n" + json.dumps(claim)}
+        result = self.call("ledger", "record", str(pr), head, verdict, "--evidence", evidence,
+                           "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                           "--review-id", str(review_id), *self.policy(pr))
+        self.assertEqual(result["authority"], "authenticated-review", result)
+        self.review_events[(pr, head)] = [result["event_id"]]
+        return result
 
     def save_checkpoint(self, code=0):
         self.input.write_text(json.dumps(self.metadata))
@@ -144,6 +193,7 @@ module['main'](['--store', sys.argv[2], 'inbox', 'drain', '--json'])
 
     def test_scoped_gate_holds_only_its_unit(self):
         self.call("unit", "add", "u2", "--track", "build")
+        self.call("unit", "set", "u2", "--state", "building")
         self.metadata["units"].append(self.unit("u2", "owner-2", "worktree-B"))
         self.save_checkpoint()
         args = ("gate", "park", "resume", "--question", "Resume work?", "--options", "yes,no", "--default", "no")
@@ -160,9 +210,9 @@ module['main'](['--store', sys.argv[2], 'inbox', 'drain', '--json'])
         self.call("inbox", "push", "owner-1", "u1", "completed", "--report", "reports/final.md")
         batch = self.call("inbox", "drain")
         self.call("unit", "set", "u1", "--state", "done")
-        self.call("ledger", "record", "10", "a" * 40, "unit-test-verified", "--evidence", "reports/final.md")
+        self.review("unit-test-verified")
         self.assertEqual(self.call("inbox", "drain"), batch)
-        result = self.call("pickup", "--host-state", self.host_state())
+        result = self.trusted_pickup()
         self.assertEqual(result["units"][0]["verification"], "unit-test-verified")
         self.assertEqual(result["units"][0]["replacement_packet"]["current_unit"]["state"], "done")
         self.assertEqual(result["current_snapshot"]["inbox"]["inbox-claimed"]["batches"], [batch["batch"]])
@@ -228,39 +278,38 @@ print(json.dumps({'owners': owners, 'error': error,
                   'stdin_closed': launched[0].stdin.closed,
                   'stdout_closed': launched[0].stdout.closed,
                   'threads_cleaned': set(threading.enumerate()) == before}))
+for process in launched:
+    if process.poll() is None:
+        process.kill()
+        process.wait()
 """
-        try:
-            result = subprocess.run([sys.executable, "-c", snippet, str(SCRIPT), str(command), str(self.root)],
-                                    text=True, capture_output=True, timeout=4)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stderr, "")
-            self.assertEqual(json.loads(result.stdout), {
-                "owners": {}, "error": "host observation unavailable: host adapter exceeded 0.5 second deadline",
-                "reaped": True, "stdin_closed": True, "stdout_closed": True, "threads_cleaned": True})
-        finally:
-            if pid_file.exists():
-                try:
-                    os.kill(int(pid_file.read_text()), signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+        result = subprocess.run([sys.executable, "-c", snippet, str(SCRIPT), str(command), str(self.root)],
+                                text=True, capture_output=True, timeout=4)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(json.loads(result.stdout), {
+            "owners": {}, "error": "host observation unavailable: host adapter exceeded 0.5 second deadline",
+            "reaped": True, "stdin_closed": True, "stdout_closed": True, "threads_cleaned": True})
 
     def test_changed_or_unknown_published_head_cannot_reuse_saved_verdict(self):
-        self.call("ledger", "record", "10", "a" * 40, "unit-test-verified", "--evidence", "reports/old.md")
+        self.review("unit-test-verified")
         self.save_checkpoint()
         self.forge["10"]["headRefOid"] = "b" * 40
         self.forge_file.write_text(json.dumps(self.forge))
-        unit = self.call("pickup", "--host-state", self.host_state())["units"][0]
+        unit = self.trusted_pickup()["units"][0]
         self.assertTrue(unit["head_changed"])
         self.assertEqual(unit["verification"], "NOT-VERIFIED")
         self.assertEqual(unit["replacement_packet"]["evidence_status"], "stale")
         self.assertIn("verify the current published head", unit["next_safe_action"])
         self.forge_file.write_text("{}")
-        unit = self.call("pickup", "--host-state", self.host_state())["units"][0]
+        unit = self.trusted_pickup()["units"][0]
         self.assertEqual(unit["verification"], "NOT-VERIFIED")
         self.assertFalse(unit["same_scope_replacement_allowed"])
         self.assertEqual(unit["replacement_packet"]["evidence_status"], "unknown")
         calls = [json.loads(line) for line in self.forge_log.read_text().splitlines()]
-        self.assertTrue(all(call[:3] == ["pr", "view", "10"] for call in calls))
+        self.assertTrue(all(call[:3] == ["pr", "view", "10"] or
+                            call[:2] == ["api", "repos/fixture/repo/pulls/10"] or
+                            call[:2] == ["api", "repos/fixture/repo/pulls/10/reviews/1"] for call in calls))
 
     def test_completed_and_merged_units_are_preserved_without_dispatch(self):
         self.call("unit", "set", "u1", "--state", "done")
@@ -317,7 +366,7 @@ print(json.dumps({'owners': owners, 'error': error,
 
     def test_done_open_pr_requires_current_head_behavioral_verification(self):
         self.call("unit", "set", "u1", "--state", "done")
-        self.call("ledger", "record", "10", "a" * 40, "unit-test-verified", "--evidence", "old-pass")
+        self.review("unit-test-verified")
         self.save_checkpoint()
         cases = (("verifier-failed", "fix or reconcile", True),
                  ("verifier-blocked", "verification is blocked", False),
@@ -329,25 +378,25 @@ print(json.dumps({'owners': owners, 'error': error,
             self.forge_file.write_text(json.dumps(self.forge))
             for verdict, expected_action, replacement_allowed in cases:
                 with self.subTest(head=head, verdict=verdict):
-                    self.call("ledger", "record", "10", head, verdict, "--evidence", "current-verdict")
+                    receipt = self.review(verdict, head)
                     before = self.inventory()
-                    unit = self.call("pickup", "--host-state", self.host_state())["units"][0]
+                    unit = self.trusted_pickup()["units"][0]
                     self.assertEqual(unit["verification"], verdict)
                     self.assertEqual(unit["head_changed"], head == "b" * 40)
                     self.assertIn(expected_action, unit["next_safe_action"])
                     self.assertEqual(unit["same_scope_replacement_allowed"], replacement_allowed)
                     self.assertEqual(unit["replacement_packet"]["current_unit"]["state"], "done")
-                    self.assertEqual(unit["replacement_packet"]["current_head_ledger"]["evidence"], "current-verdict")
+                    self.assertEqual(unit["replacement_packet"]["current_head_ledger"]["event_id"], receipt["event_id"])
                     self.assertEqual(before, self.inventory())
 
     def test_done_changed_head_missing_verdict_and_unknown_forge_hold_completion(self):
         self.call("unit", "set", "u1", "--state", "done")
-        self.call("ledger", "record", "10", "a" * 40, "unit-test-verified", "--evidence", "old-pass")
+        self.review("unit-test-verified")
         self.save_checkpoint()
         self.forge["10"]["headRefOid"] = "b" * 40
         self.forge_file.write_text(json.dumps(self.forge))
         before = self.inventory()
-        unit = self.call("pickup", "--host-state", self.host_state())["units"][0]
+        unit = self.trusted_pickup()["units"][0]
         self.assertEqual(unit["verification"], "NOT-VERIFIED")
         self.assertIn("fresh behavioral evidence", unit["next_safe_action"])
         self.assertTrue(unit["same_scope_replacement_allowed"])
@@ -374,9 +423,9 @@ print(json.dumps({'owners': owners, 'error': error,
                 self.forge["10"]["headRefOid"] = head
                 self.forge_file.write_text(json.dumps(self.forge))
                 if verdict:
-                    self.call("ledger", "record", "10", head, verdict, "--evidence", "nonpass")
+                    self.review(verdict, head)
                 before = self.inventory()
-                unit = self.call("pickup", "--host-state", self.host_state())["units"][0]
+                unit = self.trusted_pickup()["units"][0]
                 self.assertIn(expected_action, unit["next_safe_action"])
                 self.assertEqual(unit["same_scope_replacement_allowed"], replacement_allowed)
                 self.assertEqual(unit["replacement_packet"]["completed_action_receipts"], actions)
@@ -384,14 +433,14 @@ print(json.dumps({'owners': owners, 'error': error,
 
     def test_failed_done_unit_still_requires_safe_writer_ownership(self):
         self.call("unit", "set", "u1", "--state", "done")
-        self.call("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", "failure")
+        self.review("verifier-failed")
         self.save_checkpoint()
         for state, stopped, expected in (("running", False, "observe existing owner"),
                                          ("unknown", False, "previous writer is not confirmed stopped"),
                                          ("failed", False, "previous writer is not confirmed stopped")):
             with self.subTest(state=state):
                 before = self.inventory()
-                unit = self.call("pickup", "--host-state", self.host_state(state, stopped))["units"][0]
+                unit = self.trusted_pickup(self.host_state(state, stopped))["units"][0]
                 self.assertFalse(unit["same_scope_replacement_allowed"])
                 self.assertIn(expected, unit["next_safe_action"])
                 self.assertEqual(unit["verification"], "verifier-failed")
@@ -471,6 +520,7 @@ print(json.dumps({'owners': owners, 'error': error,
     def test_pending_dispatch_holds_shared_branch_and_releases_after_reconciliation(self):
         for unit_id in ("u2", "u3"):
             self.call("unit", "add", unit_id, "--track", "build")
+            self.call("unit", "set", unit_id, "--state", "building")
             self.metadata["units"].append(self.unit(unit_id, "owner-1", f"worktree-{unit_id}"))
         for unit_id in ("u1", "u2"):
             self.call("unit", "set", unit_id, "--state", "building", "--branch", "shared")
@@ -493,6 +543,7 @@ print(json.dumps({'owners': owners, 'error': error,
         for unit_id, scope, branch in (("old-tree", "worktree-A", ""), ("old-branch", "another-tree", "feature-A"),
                                        ("second-tree", "worktree-B", ""), ("disjoint", "unrelated-tree", "")):
             self.call("unit", "add", unit_id, "--track", "build")
+            self.call("unit", "set", unit_id, "--state", "building")
             if branch:
                 self.call("unit", "set", unit_id, "--state", "building", "--branch", branch)
             self.metadata["units"].append(self.unit(unit_id, "owner-1", scope))
@@ -530,6 +581,7 @@ print(json.dumps({'owners': owners, 'error': error,
 
     def test_only_one_replacement_per_shared_writable_scope(self):
         self.call("unit", "add", "u2", "--track", "build")
+        self.call("unit", "set", "u2", "--state", "building")
         self.metadata["units"].append(self.unit("u2", "owner-2", "worktree-A"))
         self.save_checkpoint()
         owners = [{"id": owner, "state": "stopped", "writer_stopped": True}
@@ -573,11 +625,7 @@ print(json.dumps({'owners': owners, 'error': error,
         self.assertEqual(result["units"][0]["overlapping_unconfirmed_owners"], ["owner-2"])
 
     def test_owner_observation_expires_during_forge_reads(self):
-        gh = self.bin / "gh"
-        reader = gh.rename(self.bin / "read-pr")
-        gh.write_text(f"#!{sys.executable}\nimport os, sys, time\ntime.sleep(0.6)\n"
-                      f"os.execv({str(reader)!r}, sys.argv)\n")
-        gh.chmod(0o755)
+        self.forge_delay = 0.6
         result = self.call("pickup", "--host-state", self.host_state(age=299))
         self.assertFalse(result["units"][0]["same_scope_replacement_allowed"])
         self.assertIn("fresh", result["host_error"])
@@ -597,6 +645,7 @@ print(json.dumps({'owners': owners, 'error': error,
 
     def test_abandoned_units_are_not_reassigned_and_release_their_scope(self):
         self.call("unit", "add", "u2", "--track", "build")
+        self.call("unit", "set", "u2", "--state", "building")
         self.metadata["units"].append(self.unit("u2", "owner-2", "worktree-A"))
         stopped = [{"id": owner, "state": "stopped", "writer_stopped": True} for owner in ("owner-1", "owner-2")]
         running = [{"id": "owner-1", "state": "running", "writer_stopped": False}, stopped[1]]
@@ -610,6 +659,121 @@ print(json.dumps({'owners': owners, 'error': error,
                 units = self.call("pickup", "--host-state", self.host_state(owners=running))["units"]
                 self.assertIn("observe existing owner", units[0]["next_safe_action"])
                 self.assertFalse(units[1]["same_scope_replacement_allowed"])
+
+    def test_unknown_and_held_states_never_dispatch_from_legacy_rows(self):
+        host = self.host_state()
+        for state in ("abandoned", "zombie-reconciled", "abandonded", "blocked", "needs-human", " ", "future-state", "pending", "needs-verify"):
+            with self.subTest(state=state):
+                if state in ("abandonded", " ", "future-state"):
+                    self.call("unit", "set", "u1", "--state", state, code=1)
+                rows = orch.read_table(self.store / "units.tsv", orch.UNIT_FIELDS)
+                rows[0]["state"] = state
+                orch.write_table(self.store / "units.tsv", orch.UNIT_FIELDS, rows)
+                before = self.inventory()
+                result = self.call("pickup", "--host-state", host)
+                self.assertFalse(result["units"][0]["same_scope_replacement_allowed"])
+                self.assertEqual(result, self.call("pickup", "--host-state", host))
+                self.assertEqual(before, self.inventory())
+        self.call("unit", "set", "u1", "--state", "building")
+        self.assertTrue(self.call("pickup", "--host-state", host)["units"][0]["same_scope_replacement_allowed"])
+        self.call("gate", "park", "hold", "--unit", "u1", "--question", "Continue?", "--options", "yes,no", "--default", "no")
+        self.assertFalse(self.call("pickup", "--host-state", host)["units"][0]["same_scope_replacement_allowed"])
+
+    def test_late_worker_report_cannot_complete_a_failed_unit_in_either_order(self):
+        for worker_first in (False, True):
+            with self.subTest(worker_first=worker_first):
+                self.store = self.root / f"order-{worker_first}"
+                self.call("init")
+                self.call("unit", "add", "u1", "--track", "build")
+                self.call("unit", "set", "u1", "--state", "done", "--pr", "10", "--sha", "a" * 40)
+                self.review_events = {}
+                self.save_checkpoint()
+                def worker():
+                    self.call("ledger", "record", "10", "a" * 40, "unit-test-verified", "--evidence", "worker.md", "--verifier", "reviewer")
+                if worker_first:
+                    worker()
+                    self.review("verifier-failed")
+                else:
+                    self.review("verifier-failed")
+                    worker()
+                before = self.inventory()
+                unit = self.trusted_pickup()["units"][0]
+                self.assertEqual(unit["verification"], "verifier-failed")
+                self.assertNotIn("complete;", unit["next_safe_action"])
+                self.assertEqual(len(unit["replacement_packet"]["ledger_decision"]["events"]), 2)
+                self.assertEqual(before, self.inventory())
+
+    def test_conflicts_need_an_explicit_later_independent_recheck(self):
+        self.call("unit", "set", "u1", "--state", "done")
+        failed = self.review("verifier-failed", supersedes=[])
+        passed = self.review("unit-test-verified", supersedes=[])
+        unit = self.trusted_pickup()["units"][0]
+        self.assertEqual(unit["verification"], "RECONCILE")
+        self.assertFalse(unit["same_scope_replacement_allowed"])
+        recheck = self.review("unit-test-verified", supersedes=[failed["event_id"], passed["event_id"]])
+        unit = self.trusted_pickup()["units"][0]
+        self.assertEqual(unit["verification"], "unit-test-verified")
+        self.assertIn("preserve completed work", unit["next_safe_action"])
+        review = self.reviews[int(recheck["review_id"])]
+        review["submitted_at"] = "2019-01-01T00:00:00+00:00"
+        unit = self.trusted_pickup()["units"][0]
+        self.assertEqual(unit["verification"], "NOT-VERIFIED")
+        self.assertFalse(unit["same_scope_replacement_allowed"])
+
+    def test_trusted_review_requires_forge_identity_evidence_and_exact_patch(self):
+        receipt = self.review("unit-test-verified")
+        review = self.reviews[int(receipt["review_id"])]
+        evidence = self.store / receipt["evidence"]
+        original = evidence.read_bytes()
+        def decision(**overrides):
+            args = {"store": self.store, "repository": "fixture/repo", "pr": 10, "head": "a" * 40,
+                    "base": "b" * 40, "trusted_reviewers": {2}, "repo_path": self.root, "authors": {1}}
+            args.update(overrides)
+            with patch.object(orch, "gh_json", side_effect=self.fake_forge):
+                return orch.ledger_decision(**args)
+        self.assertEqual(decision()["status"], "PASS")
+        for change in ({"repository": "other/repo"}, {"pr": 11}, {"head": "c" * 40}, {"base": "c" * 40},
+                       {"authors": {1, 3}}, {"trusted_reviewers": {3}}, {"trusted_reviewers": set()}):
+            with self.subTest(change=change):
+                self.assertNotEqual(decision(**change)["status"], "PASS")
+        evidence.write_bytes(b"altered evidence")
+        self.assertNotEqual(decision()["status"], "PASS")
+        evidence.unlink()
+        self.assertNotEqual(decision()["status"], "PASS")
+        evidence.write_bytes(original)
+        review["user"] = {"id": 1, "login": "author"}
+        self.assertNotEqual(decision(trusted_reviewers={1, 2})["status"], "PASS")
+        review["user"] = {"id": 2, "login": "reviewer"}
+        review["body"] = review["body"].replace('"schema_version": 1', '"schema_version": 1, "schema_version": 1')
+        self.assertNotEqual(decision()["status"], "PASS")
+
+    def test_untrusted_labels_and_missing_proof_are_only_informational(self):
+        for arguments in (("--verifier", "reviewer"),
+                          ("--review-id", "77", "--repository", "fixture/repo", "--base", "b" * 40,
+                           "--repo", str(self.root), *self.policy())):
+            with self.subTest(arguments=arguments):
+                result = self.call("ledger", "record", "10", "a" * 40, "unit-test-verified", "--evidence", "missing.md", *arguments)
+                self.assertEqual(result["authority"], "informational")
+        self.call("unit", "set", "u1", "--state", "done")
+        unit = self.trusted_pickup()["units"][0]
+        self.assertEqual(unit["verification"], "NOT-VERIFIED")
+        self.assertNotIn("complete;", unit["next_safe_action"])
+
+    def test_pickup_cli_with_in_process_forge_adapter(self):
+        wrapper = self.root / "fixture-cli.py"
+        wrapper.write_text("import json, runpy, sys\n"
+                           "module = runpy.run_path(sys.argv[1])\n"
+                           "def forge(args, repo):\n"
+                           "    assert args[:3] == ['pr', 'view', '10'], args\n"
+                           "    return {'number': 10, 'headRefOid': 'a' * 40, 'state': 'OPEN', 'isCrossRepository': False}\n"
+                           "module['main'].__globals__['gh_json'] = forge\n"
+                           "sys.exit(module['main'](sys.argv[2:]))\n")
+        command = [sys.executable, str(wrapper), str(SCRIPT), "--store", str(self.store), "pickup", "--host-state", self.host_state(), "--json"]
+        before = self.inventory()
+        result = subprocess.run(command, text=True, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(result.stdout)["units"][0]["same_scope_replacement_allowed"])
+        self.assertEqual(before, self.inventory())
 
     def test_schema_and_corruption_errors_are_actionable(self):
         self.metadata["units"][0]["work_scope"] = []
