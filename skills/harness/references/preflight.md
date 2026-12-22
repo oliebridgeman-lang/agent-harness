@@ -6,7 +6,9 @@
 
 The host supplies the policy, its expected SHA-256, the current snapshot and explicit check permissions. Obtain the policy pin and snapshot pin from a trusted source outside the candidate change. Computing a pin from an untrusted file does not establish trust. The host must independently collect the repository identity, base, head, worktree content, environment, dependency digests and complete change list. If the host cannot establish any of these facts, hold the action.
 
-The policy pins check commands and any check files that must not change. The runner never reads a command from the snapshot, searches `PATH`, loads package scripts or uses a shell. It runs only permitted checks from the pinned policy. `@python` uses the current interpreter in isolated mode with bytecode writes disabled. Other tools need an absolute executable path and a SHA-256 in the policy. Tools must reside outside the repository. The child environment contains only `SystemRoot` when present.
+The policy pins check commands and check files. The runner never reads a command from the snapshot, searches `PATH`, loads package scripts or uses a shell. It supports direct repository Python scripts only. Both `@python` and an absolute path to the current interpreter run in isolated mode with bytecode writes disabled. An absolute path also requires `toolSha256`. The interpreter must reside outside the repository. The child environment contains only `SystemRoot` when present.
+
+Module invocations, package commands and other executables hold. A pinned executable alone cannot establish which project checks a package command will run. Review the pinned script and pin every file that defines its check behavior, including any configuration or helper code it uses. A script that delegates its result to unpinned code or configuration cannot establish trusted coverage. The runner verifies declared files and the direct entry point. It cannot discover arbitrary dependencies or prove what a Python script does.
 
 The host must approve the actual check behavior and provide any needed process, filesystem and network isolation. Checks can execute project code, read configuration or start other processes. The runner cannot sandbox them or guarantee they have no side effects. A timeout or output limit stops the direct process only. Use a host sandbox when checks are not trusted to stay within scope. No model or network transport is provided.
 
@@ -32,7 +34,7 @@ This example declares one check and maps a directory to it. Use actual project c
   "checks": [
     {
       "id": "unit",
-      "argv": ["@python", "-m", "unittest", "discover", "-s", "tests"],
+      "argv": ["@python", "checks/unit.py"],
       "timeoutMs": 30000,
       "failCodes": [1],
       "platforms": ["linux", "darwin", "win32"],
@@ -43,7 +45,7 @@ This example declares one check and maps a directory to it. Use actual project c
   "shared": ["package-lock.json"],
   "full": ["unit"],
   "questions": [],
-  "files": {}
+  "files": {"checks/unit.py": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
 }
 ```
 
@@ -51,7 +53,7 @@ Checks run in declaration order. A path ending in `/` matches a directory prefix
 
 Each check declares its supported platforms and required dependency evidence names. A missing permission, tool, dependency, platform or pinned file holds execution. `failCodes` identifies the exit codes that mean an observed check failure. Other nonzero codes, timeouts and output limits hold the check. Select codes for each tool explicitly.
 
-`files` maps repository-relative paths to SHA-256 digests of check code or configuration that must remain fixed. Pin the files that define the check behavior. A direct `@python` script must appear in `files`. An `@python -m` check uses a module installed in the trusted interpreter environment. Updating a pinned file requires a new trusted policy. `questions` can contain records with `id`, `paths` and `question`. A question matches an exact path, a directory prefix or `*`. Green checks with a matching question return REVIEW.
+`files` maps repository-relative paths to SHA-256 digests of check code or configuration that must remain fixed. The first argument after either supported interpreter form must be a `.py` path in `files`. Updating a pinned file requires a new trusted policy. `questions` can contain records with `id`, `paths` and `question`. A question matches an exact path, a directory prefix or `*`. Green checks with a matching question return REVIEW.
 
 ## Snapshot and report
 
