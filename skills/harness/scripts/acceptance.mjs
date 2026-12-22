@@ -242,7 +242,7 @@ function namespaceBytes(file, limit) {
 	return fs.readFileSync(file);
 }
 
-function matchingNamespace(directory, key, root, manifestPath) {
+function matchingNamespace(directory, key, root, manifestPath, relativeManifest) {
 	const identities = [];
 	const pointer = namespaceFile(directory, "declaration.json");
 	if (!pointer) return null;
@@ -259,7 +259,7 @@ function matchingNamespace(directory, key, root, manifestPath) {
 			requireInput(hash(bytes) === id, "declaration hash mismatch");
 			const value = parseJSON(bytes);
 			const parts = typeof value.manifestPath === "string" ? value.manifestPath.split("/") : [];
-			if (typeof value.repoRoot !== "string" || !path.isAbsolute(value.repoRoot)
+			if (value.manifestPath !== relativeManifest || typeof value.repoRoot !== "string" || !path.isAbsolute(value.repoRoot)
 				|| path.resolve(value.repoRoot) !== value.repoRoot || value.repoRoot.length > 4096
 				|| path.parse(value.repoRoot).root.toLowerCase() !== path.parse(root).root.toLowerCase()
 				|| !parts.length || parts.some((part) => !part || part === "." || part === ".." || /[\\:]/.test(part))
@@ -294,7 +294,7 @@ function storeFor(base, root, relativeManifest, manifestPath, oldRoot, oldRelati
 				const entryStat = fs.lstatSync(directory);
 				requireInput(!entryStat.isSymbolicLink(), "receipt namespace must not be a link");
 				if (!entryStat.isDirectory()) continue;
-				const identities = matchingNamespace(directory, entry.name, root, manifestPath);
+				const identities = matchingNamespace(directory, entry.name, root, manifestPath, relativeManifest);
 				if (identities) matches.push({ directory, identities });
 			}
 		} finally { entries.closeSync(); }

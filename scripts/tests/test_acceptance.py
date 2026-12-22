@@ -166,6 +166,22 @@ else console.log(JSON.stringify({ok: true}));
         alternate = self.cli_at(other / "acceptance.json", "declare", 0, *option)
         self.assertNotEqual(declared["store"], alternate["store"])
 
+    def test_tracked_hardlinked_manifests_do_not_share_evidence(self):
+        other = self.root / "other.json"
+        try:
+            os.link(self.root / "acceptance.json", other)
+        except OSError as error:
+            self.skipTest(f"hardlinks unavailable: {error}")
+        self.commit("Track separate manifest paths")
+        self.assertTrue(os.path.samefile(self.root / "acceptance.json", other))
+        run = self.ready()
+        alternate = self.cli_at(other, "check", 1)
+        self.assertFalse(alternate["ready"])
+        self.assertNotEqual(run["store"], alternate["store"])
+        declared = self.cli_at(other, "declare")
+        self.assertNotEqual(run["store"], declared["store"])
+        self.assertEqual(run["runId"], self.cli("check")["runId"])
+
     def test_legacy_alias_record_is_reused_when_binding_is_provable(self):
         parent = self.mixed_parent()
         alias = parent.with_name("MIXED PARENT") / "PROJECT"
