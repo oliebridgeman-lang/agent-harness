@@ -2,7 +2,7 @@ import copy
 import json
 import os
 from pathlib import Path
-import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import Mock
 
 import test_monitor_upstream as fixtures
+from fixtures.bash_support import bash_executable, bash_path
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +19,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import monitor_upstream as monitor
 from route_adoption_event import adoption_issue
 from wake_upstream_operator import dispatch
+
+
+def bash_command():
+    # Git Bash needs igncr for scripts checked out with Windows line endings.
+    return [bash_executable(), *(["-o", "igncr"] if os.name == "nt" else [])]
 
 
 class AdoptionTransportTests(unittest.TestCase):
@@ -87,27 +93,30 @@ class AdoptionTransportTests(unittest.TestCase):
         self.assertEqual(("DELETE", "installation/token", "temp"), client.call_args_list[-1].args)
 
     def test_private_workflow_runs_the_installed_worker_by_path_and_forwards_only_hint(self):
-        if shutil.which("bash") is None:
-            self.skipTest("bash is not installed on this host")
         yaml = (ROOT / "templates/upstream-operator/upstream-adoption.yml").read_text()
         command = textwrap.dedent(yaml.split("        run: |\n", 1)[1])
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             script = directory / "installed worker.py"
             script.write_text("import json, sys; print(json.dumps(sys.argv[1:]))")
-            env = dict(os.environ, WORKER=str(script), SOURCE=self.repository, OWNER=self.owner,
-                       STATE=str(directory / "private state"), BOT="harness[bot]", MODEL="", EFFORT="")
+            python = directory / "python3"
+            python.write_bytes(("#!/bin/sh\nexec " + shlex.quote(bash_path(sys.executable)) + ' "$@"\n').encode())
+            python.chmod(0o755)
+            env = dict(os.environ, WORKER=bash_path(script), SOURCE=self.repository, OWNER=self.owner,
+                       STATE=bash_path(directory / "private state"), BOT="harness[bot]", MODEL="", EFFORT="")
+            command = 'PATH="$1:$PATH"; shift\n' + command
+            invocation = [*bash_command(), "-e", "-c", command, "fixture", bash_path(directory)]
             required = ["--repo", self.repository, "--owner", self.owner, "--bot", "harness[bot]",
-                        "--state-dir", str(directory / "private state")]
+                        "--state-dir", (directory / "private state").as_posix()]
             for hint, expected in [("", required), ("17", [*required, "--issue", "17"])]:
-                job = subprocess.run(["bash", "-e", "-c", command], env=dict(env, ISSUE=hint),
+                job = subprocess.run(invocation, env=dict(env, ISSUE=hint),
                                      cwd=directory, check=True, capture_output=True, text=True)
                 self.assertEqual(expected, json.loads(job.stdout))
             invalid_inputs = (("ISSUE", "17 --other"), ("ISSUE", "abc"), ("ISSUE", "0"),
                               ("WORKER", "relative.py"), ("STATE", "relative-state"), ("OWNER", ""))
             for name, value in invalid_inputs:
                 with self.subTest(**{name: value}):
-                    invalid = subprocess.run(["bash", "-e", "-c", command], env={**env, "ISSUE": "17", name: value},
+                    invalid = subprocess.run(invocation, env={**env, "ISSUE": "17", name: value},
                                              cwd=directory, capture_output=True)
                     self.assertEqual(1, invalid.returncode)
                     self.assertEqual(b"", invalid.stdout)
@@ -116,12 +125,14 @@ class AdoptionTransportTests(unittest.TestCase):
         hook = ROOT / "templates/upstream-operator/90-upstream-adoption-reconnect"
         with tempfile.TemporaryDirectory() as tmp:
             systemctl = Path(tmp) / "systemctl"
-            systemctl.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+            systemctl.write_bytes(b"#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
             systemctl.chmod(0o755)
             for reason, state, expected in (("down", "NONE", False), ("connectivity-change", "LIMITED", False),
                                             ("connectivity-change", "FULL", True), ("up", "", True)):
-                wake = subprocess.run([hook, "fixture", reason], check=True, capture_output=True, text=True,
-                                      env={**os.environ, "PATH": tmp, "CONNECTIVITY_STATE": state})
+                wake = subprocess.run([*bash_command(), "-c", 'PATH="$1"; shift; exec "$BASH" "$@"',
+                                       "fixture", bash_path(tmp), *bash_command()[1:], bash_path(hook), "fixture", reason],
+                                      check=True, capture_output=True, text=True,
+                                      env={**os.environ, "CONNECTIVITY_STATE": state})
                 self.assertEqual(["--no-block", "start", "upstream-adoption-reconnect.service"] if expected else [],
                                  wake.stdout.splitlines())
 

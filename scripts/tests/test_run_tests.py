@@ -152,6 +152,31 @@ class AuditTests(unittest.TestCase):
                          "passed" if sys.platform == "linux" else "unsupported")
         self.assertFalse(report["full_claim"])
 
+    def test_symlink_capability_skips_are_bound_to_exact_test_ids(self):
+        self.module("test_review_upstream", """import unittest
+class EvidenceTests(unittest.TestCase):
+    def test_symlink_local_evidence_is_rejected_not_followed(self): self.skipTest('Windows symlink privilege unavailable')
+    def test_other(self): self.skipTest('Windows symlink privilege unavailable')
+""")
+        self.module("test_worktree_audit", """import unittest
+class WorktreeAuditTests(unittest.TestCase):
+    def test_symlinked_repository_and_receipt_paths_match_and_report_canonical_paths(self):
+        self.skipTest('Windows symlink privilege unavailable')
+""")
+        self.commit()
+        result, report = self.cli()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(report["full_claim"])
+        rows = {row["id"]: row for row in report["tests"]}
+        for key in (
+            "test_review_upstream.EvidenceTests.test_symlink_local_evidence_is_rejected_not_followed",
+            "test_worktree_audit.WorktreeAuditTests.test_symlinked_repository_and_receipt_paths_match_and_report_canonical_paths",
+        ):
+            self.assertEqual(rows[key]["status"], "blocked")
+            self.assertEqual(rows[key]["reason"], "Windows symlink privilege unavailable")
+        self.assertEqual(rows["test_review_upstream.EvidenceTests.test_other"]["reason"],
+                         "unclassified skip; rerun the test for details")
+
     def test_checkout_changes_during_run_block_claim(self):
         self.module("test_change", """import unittest
 from pathlib import Path
