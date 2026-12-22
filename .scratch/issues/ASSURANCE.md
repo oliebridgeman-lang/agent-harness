@@ -1,5 +1,7 @@
 # Engineering assurance queue
 
+[Resume the implementation and review from the 22 December handover](ASSURANCE-HANDOVER.md)
+
 22 December 2026 · Proposed work for the fork · [Historical roadmap](ROADMAP.md) · [Issue index](README.md)
 
 **Goal.** Increase independently verified correctness while reducing tokens per accepted change. First let code answer questions it can settle. When the answer is incomplete, preserve the uncertainty and route only the missing decision to the right person or tool.
