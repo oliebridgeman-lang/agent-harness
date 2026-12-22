@@ -16,7 +16,6 @@ import threading
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 REVISION = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
-MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\Z")
 PLATFORMS = {"linux", "darwin", "win32"}
 OUTPUT_LIMIT = 1024 * 1024
 EXCERPT_LIMIT = 2048
@@ -148,13 +147,11 @@ def load_policy(raw, pin):
             and all(repo_path(path) and digest(value) for path, value in policy["files"].items()),
             "invalid pinned check files")
     for check in checks:
-        if check["argv"][0] == "@python":
-            require(len(check["argv"]) >= 2, f"{check['id']} needs a Python entry point")
-            entry = check["argv"][1]
-            require((entry == "-m" and len(check["argv"]) >= 3
-                     and MODULE.fullmatch(check["argv"][2]))
-                    or (not entry.startswith("-") and entry in policy["files"]),
-                    f"{check['id']} must pin its Python script or use an installed module")
+        argv = check["argv"]
+        require(len(argv) >= 2 and not argv[1].startswith("-")
+                and repo_path(argv[1]) and argv[1].endswith(".py")
+                and argv[1] in policy["files"],
+                f"{check['id']} must pin a direct repository Python script")
     return policy
 
 
@@ -222,12 +219,10 @@ def resolve_tool(check, root):
     tool = Path(sys.executable if name == "@python" else name).resolve(strict=True)
     require(tool.is_file() and os.access(tool, os.X_OK), "tool unavailable")
     require(not tool.is_relative_to(root), "tool must be outside the repository")
-    require(sys.platform != "win32" or tool.suffix.lower() == ".exe", "tool must be an executable")
-    require(tool.name.lower() not in {"sh", "bash", "zsh", "fish", "cmd.exe", "powershell.exe",
-                                      "pwsh.exe", "sh.exe", "bash.exe"}, "shell tools are not allowed")
+    require(tool == Path(sys.executable).resolve(strict=True), "only the current Python interpreter is supported")
     actual = file_digest(tool)
     require(name == "@python" or actual == check["toolSha256"], "tool digest mismatch")
-    argv = (str(tool), *(("-I", "-B") if name == "@python" else ()), *check["argv"][1:])
+    argv = (str(tool), "-I", "-B", *check["argv"][1:])
     return argv, actual
 
 

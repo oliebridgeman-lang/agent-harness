@@ -186,7 +186,7 @@ class PreflightTests(unittest.TestCase):
         p["checks"][0]["platforms"] = ["darwin" if sys.platform != "darwin" else "linux"]
         cases.append(("platform", p, snapshot(), ALL, "platform"))
         p = policy()
-        p["checks"][0].update(argv=[str(self.root.parent / "missing-tool")], toolSha256=HASH)
+        p["checks"][0].update(argv=[str(self.root.parent / "missing-tool"), "checks.py"], toolSha256=HASH)
         cases.append(("missing-tool", p, snapshot(), ALL, "tool"))
         p = policy()
         p["checks"][0]["argv"] = ["python", "checks.py"]
@@ -198,7 +198,7 @@ class PreflightTests(unittest.TestCase):
         p["checks"][0]["argv"] = ["@python", "-c", "raise SystemExit(0)"]
         cases.append(("inline-python", p, snapshot(), ALL, "input"))
         p = policy()
-        p["checks"][0]["argv"] = [str(self.root / "checks.py")]
+        p["checks"][0]["argv"] = [str(self.root / "checks.py"), "checks.py"]
         p["checks"][0]["toolSha256"] = sha(CHECK_SOURCE)
         cases.append(("candidate-tool", p, snapshot(), ALL, "tool"))
         p = policy()
