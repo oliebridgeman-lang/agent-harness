@@ -75,7 +75,7 @@ class RecoveryTests(unittest.TestCase):
                 return row.copy()
         if arguments[:1] == ["api"]:
             parts = arguments[1].split("/")
-            if parts[:4] == ["repos", "fixture", "repo", "pulls"] and len(parts) >= 5:
+            if [part.casefold() for part in parts[:4]] == ["repos", "fixture", "repo", "pulls"] and len(parts) >= 5:
                 if len(parts) == 7 and parts[5] == "reviews" and int(parts[6]) in self.reviews:
                     return self.reviews[int(parts[6])].copy()
                 rows = json.loads(self.forge_file.read_text())
@@ -92,7 +92,7 @@ class RecoveryTests(unittest.TestCase):
     def trusted_pickup(self, host=None, pr=10):
         return self.call("pickup", "--host-state", host or self.host_state(), *self.policy(pr))
 
-    def review(self, verdict, head=None, pr=10, supersedes=None):
+    def review(self, verdict, head=None, pr=10, supersedes=None, repository="fixture/repo"):
         head = head or "a" * 40
         self.review_count += 1
         review_id = self.review_count
@@ -100,7 +100,7 @@ class RecoveryTests(unittest.TestCase):
         data = f"Evidence {review_id}: {verdict}".encode()
         (self.store / evidence).write_bytes(data)
         prior = self.review_events.get((pr, head), []) if supersedes is None else supersedes
-        claim = {"schema_version": 1, "repository": "fixture/repo", "pr": pr, "head": head,
+        claim = {"schema_version": 1, "repository": repository, "pr": pr, "head": head,
                  "base": "b" * 40, "authors": [1], "verdict": verdict,
                  "evidence_sha256": hashlib.sha256(data).hexdigest(), "supersedes": prior[:]}
         state = {"unit-test-verified": "APPROVED", "live-ui-verified": "APPROVED",
@@ -111,7 +111,7 @@ class RecoveryTests(unittest.TestCase):
                                    "submitted_at": submitted.isoformat(), "commit_id": head, "state": state,
                                    "body": "<!-- harness-verdict-v1 -->\n" + json.dumps(claim)}
         result = self.call("ledger", "record", str(pr), head, verdict, "--evidence", evidence,
-                           "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                           "--repository", repository, "--base", "b" * 40, "--repo", str(self.root),
                            "--review-id", str(review_id), *self.policy(pr))
         self.assertEqual(result["authority"], "authenticated-review", result)
         self.review_events[(pr, head)] = [result["event_id"]]
@@ -517,6 +517,70 @@ for process in launched:
             self.assertEqual(unit["overlapping_unconfirmed_owners"], ["owner-2"])
             self.assertIn("overlapping owners", unit["next_safe_action"])
 
+    def test_former_owners_and_scopes_remain_reserved_until_fresh_stop(self):
+        self.call("unit", "add", "u2", "--track", "build")
+        self.call("unit", "set", "u2", "--state", "building")
+        self.metadata["units"].append(self.unit("u2", "owner-2", "worktree-A"))
+        self.save_checkpoint()
+        self.metadata["units"][0]["work_scope"] = ["worktree-B"]
+        self.save_checkpoint()
+        self.metadata["units"][0]["owner_id"] = "owner-3"
+        self.save_checkpoint()
+        self.metadata["units"][0]["work_scope"] = ["worktree-C"]
+        self.save_checkpoint()
+        stopped = [{"id": owner, "state": "stopped", "writer_stopped": True}
+                   for owner in ("owner-2", "owner-3")]
+        for former in ([], [{"id": "owner-1", "state": "running", "writer_stopped": False}],
+                       [{"id": "owner-1", "state": "completed", "writer_stopped": False}]):
+            with self.subTest(former=former):
+                host = self.host_state(owners=stopped + former)
+                before = self.inventory()
+                units = self.call("pickup", "--host-state", host)["units"]
+                self.assertFalse(units[1]["same_scope_replacement_allowed"])
+                self.assertIn("owner-1", units[1]["overlapping_unconfirmed_owners"])
+                self.assertEqual(before, self.inventory())
+        stopped.append({"id": "owner-1", "state": "stopped", "writer_stopped": True})
+        units = self.call("pickup", "--host-state", self.host_state(owners=stopped))["units"]
+        self.assertTrue(units[1]["same_scope_replacement_allowed"])
+
+    def test_removed_unit_does_not_remove_its_writer_reservation(self):
+        self.call("unit", "add", "u2", "--track", "build")
+        self.call("unit", "set", "u2", "--state", "building")
+        self.metadata["units"].append(self.unit("u2", "owner-2", "worktree-A"))
+        self.save_checkpoint()
+        self.metadata["units"].pop(0)
+        rows = orch.read_table(self.store / "units.tsv", orch.UNIT_FIELDS)
+        orch.write_table(self.store / "units.tsv", orch.UNIT_FIELDS, rows[1:])
+        self.save_checkpoint()
+        host = self.host_state(owners=[{"id": "owner-1", "state": "running", "writer_stopped": False},
+                                       {"id": "owner-2", "state": "stopped", "writer_stopped": True}])
+        unit = self.call("pickup", "--host-state", host)["units"][0]
+        self.assertFalse(unit["same_scope_replacement_allowed"])
+        self.assertEqual(unit["overlapping_unconfirmed_owners"], ["owner-1"])
+
+    def test_pending_external_action_reserves_each_scope_until_receipt(self):
+        for unit_id, scope in (("u2", "worktree-A"), ("u3", "worktree-B"), ("u4", "other")):
+            self.call("unit", "add", unit_id, "--track", "build")
+            self.call("unit", "set", unit_id, "--state", "building")
+            self.metadata["units"].append(self.unit(unit_id, "owner-1", scope))
+        publish = {"id": "publish", "kind": "external", "status": "pending", "receipt": None}
+        writer = self.metadata["units"][0]
+        writer["next_actions"] = [publish]
+        self.save_checkpoint()
+        writer["work_scope"] = ["worktree-B"]
+        self.save_checkpoint()
+        writer["work_scope"] = ["worktree-C"]
+        self.save_checkpoint()
+        host = self.host_state()
+        before = self.inventory()
+        units = self.call("pickup", "--host-state", host)["units"]
+        self.assertEqual([unit["id"] for unit in units if unit["same_scope_replacement_allowed"]], ["u4"])
+        self.assertEqual(before, self.inventory())
+        publish.update(status="completed", receipt="published")
+        self.save_checkpoint()
+        units = self.call("pickup", "--host-state", host)["units"]
+        self.assertEqual([unit["id"] for unit in units if unit["same_scope_replacement_allowed"]], ["u1", "u2", "u3", "u4"])
+
     def test_pending_dispatch_holds_shared_branch_and_releases_after_reconciliation(self):
         for unit_id in ("u2", "u3"):
             self.call("unit", "add", unit_id, "--track", "build")
@@ -719,6 +783,24 @@ for process in launched:
         unit = self.trusted_pickup()["units"][0]
         self.assertEqual(unit["verification"], "NOT-VERIFIED")
         self.assertFalse(unit["same_scope_replacement_allowed"])
+
+    def test_repository_case_does_not_hide_independent_failure(self):
+        self.call("unit", "set", "u1", "--state", "done")
+        failure = self.review("verifier-failed", repository="Fixture/Repo", supersedes=[])
+        passed = self.review("unit-test-verified", repository="fixture/repo", supersedes=[])
+        unit = self.trusted_pickup()["units"][0]
+        self.assertEqual(unit["verification"], "RECONCILE")
+        self.assertNotIn("complete;", unit["next_safe_action"])
+        self.assertEqual(len(unit["replacement_packet"]["ledger_decision"]["events"]), 2)
+        self.review("unit-test-verified", repository="FIXTURE/REPO", supersedes=[failure["event_id"], passed["event_id"]])
+        unit = self.trusted_pickup()["units"][0]
+        self.assertEqual(unit["verification"], "unit-test-verified")
+        self.assertIn("complete;", unit["next_safe_action"])
+        replay = self.call("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", failure["evidence"],
+                           "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                           "--review-id", failure["review_id"], *self.policy())
+        self.assertEqual(replay["event_id"], failure["event_id"])
+        self.assertEqual(len(orch.read_ledger(self.store)), 3)
 
     def test_trusted_review_requires_forge_identity_evidence_and_exact_patch(self):
         receipt = self.review("unit-test-verified")
