@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -63,6 +65,40 @@ class AssuranceScoreTests(unittest.TestCase):
         self.assertIsNone(self.decide()["priceSavings"])
         self.data["policy"]["budgets"]["elapsedSeconds"] = 2
         self.assertIn("BUDGET_CEILING", self.decide()["reasonIds"])
+
+    def test_all_required_measurements_are_present_for_both_arms(self):
+        original = copy.deepcopy(self.data)
+        for arm in ("baseline", "candidate"):
+            for field in ("inputTokens", "outputTokens", "cachedTokens", "modelCalls"):
+                with self.subTest(arm=arm, field=field):
+                    self.data = copy.deepcopy(original)
+                    row = next(r for r in self.data["receipts"] if r["arm"] == arm)
+                    row[field] = None
+                    report = self.decide()
+                    self.assertEqual(report["disposition"], "INCONCLUSIVE")
+                    self.assertIn("MISSING_MEASUREMENTS", report["reasonIds"])
+                    self.assertIsNone(report["tokenSavings"])
+
+    def test_critical_baseline_invalidates_comparison(self):
+        row = next(r for r in self.data["receipts"] if r["arm"] == "baseline")
+        row.update(accepted=False, falseReady=True, criticalFalsePass=True, priceUsd=1)
+        for r in self.candidate():
+            r["priceUsd"] = 0.5
+        report = self.decide()
+        self.assertEqual(report["disposition"], "INCONCLUSIVE")
+        self.assertIn("BASELINE_CRITICAL_FALSE_PASS", report["reasonIds"])
+        self.assertIsNone(report["tokenSavings"])
+        self.assertIsNone(report["priceSavings"])
+        self.candidate()[0].update(accepted=False, falseReady=True, criticalFalsePass=True)
+        self.assertEqual(self.decide()["disposition"], "REJECT")
+
+    def test_missing_price_does_not_claim_price_savings(self):
+        for row in self.data["receipts"]:
+            row["priceUsd"] = 1
+        self.candidate()[0]["priceUsd"] = None
+        report = self.decide()
+        self.assertEqual(report["disposition"], "ACCEPT")
+        self.assertIsNone(report["priceSavings"])
 
     def test_duplicate_missing_and_conflicting_receipts_rejected(self):
         original = copy.deepcopy(self.data)
@@ -142,6 +178,45 @@ class AssuranceScoreTests(unittest.TestCase):
                 self.assertTrue(case["startingRevision"])
                 self.assertTrue(case["nativeTest"])
         self.assertEqual(corpus.replay(data, "linux")["windows-alias"]["status"], "BLOCKED")
+
+    def test_incomplete_corpus_cannot_pass(self):
+        original = scoring.read_json(corpus.CORPUS)
+        for change in ("case", "control", "duplicate", "revision", "native"):
+            with self.subTest(change=change):
+                data = copy.deepcopy(original)
+                if change == "case":
+                    data["cases"].pop()
+                elif change == "control":
+                    data["cases"][0]["controls"].pop()
+                elif change == "duplicate":
+                    data["cases"][0]["controls"][1]["id"] = "positive"
+                elif change == "revision":
+                    data["cases"][2]["startingRevision"] = "unknown"
+                else:
+                    data["cases"][2]["nativeTest"] = ""
+                with self.assertRaises(ValueError):
+                    corpus.replay(data, "linux")
+
+    def test_native_results_never_pass_on_failure_empty_skip_or_invalid_output(self):
+        examples = (
+            (0, '{"run":1,"skipped":0,"ok":true}', "PASS", 0),
+            (0, '{"run":1,"skipped":0,"ok":false}', "FAIL", 1),
+            (0, '{"run":0,"skipped":0,"ok":true}', "BLOCKED", 1),
+            (0, '{"run":1,"skipped":1,"ok":true}', "BLOCKED", 1),
+            (7, "", "FAIL", 7),
+            (0, "not JSON", "FAIL", 1),
+            (0, '{"run":1,"skipped":2,"ok":true}', "FAIL", 1),
+            (0, "[]", "FAIL", 1),
+        )
+        for code, output, status, exit_code in examples:
+            with self.subTest(code=code, output=output):
+                run = SimpleNamespace(returncode=code, stdout=output)
+                with patch.object(corpus.subprocess, "run", return_value=run):
+                    result = corpus.run_native("example.test")
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["nativeExitCode"], exit_code)
+        with patch.object(corpus.subprocess, "run", side_effect=OSError("unavailable")):
+            self.assertEqual(corpus.run_native("example.test")["status"], "FAIL")
 
     def test_duplicate_json_keys_rejected(self):
         import tempfile

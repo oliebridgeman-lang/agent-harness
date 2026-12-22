@@ -159,7 +159,10 @@ def decide(policy, plan, receipts):
     reasons = []
     if candidate["criticalFalsePass"]:
         reasons.append("CRITICAL_FALSE_PASS")
-    if any(arm[field] is None for arm in (baseline, candidate) for field in ("totalTokens", "modelCalls")):
+    if baseline["criticalFalsePass"]:
+        reasons.append("BASELINE_CRITICAL_FALSE_PASS")
+    if any(arm[field] is None for arm in (baseline, candidate)
+           for field in ("inputTokens", "outputTokens", "cachedTokens", "modelCalls")):
         reasons.append("MISSING_MEASUREMENTS")
     for arm in (baseline, candidate):
         for field in ("totalTokens", "modelCalls", "elapsedSeconds", "humanMinutes"):
@@ -176,7 +179,7 @@ def decide(policy, plan, receipts):
     loss = Fraction(baseline["acceptedTasks"] - candidate["acceptedTasks"], n)
     if quality < Fraction(policy["qualityFloor"], 100) or loss > Fraction(policy["maxQualityLoss"], 100):
         reasons.append("QUALITY_LOSS")
-    if baseline["totalTokens"] and candidate["totalTokens"] is not None:
+    if baseline["totalTokens"] and not set(reasons) & {"MISSING_MEASUREMENTS", "BASELINE_CRITICAL_FALSE_PASS"}:
         savings = Fraction(baseline["totalTokens"] - candidate["totalTokens"], baseline["totalTokens"])
         if savings < Fraction(policy["minTokenSavings"], 100):
             reasons.append("TOKEN_SAVINGS_TOO_SMALL")
@@ -185,7 +188,8 @@ def decide(policy, plan, receipts):
     reasons = list(dict.fromkeys(reasons))
     if "CRITICAL_FALSE_PASS" in reasons:
         disposition = "REJECT"
-    elif set(reasons) & {"MISSING_MEASUREMENTS", "BUDGET_CEILING", "ZERO_BASELINE_TOKENS", "INSUFFICIENT_PRECISION"}:
+    elif set(reasons) & {"BASELINE_CRITICAL_FALSE_PASS", "MISSING_MEASUREMENTS", "BUDGET_CEILING",
+                         "ZERO_BASELINE_TOKENS", "INSUFFICIENT_PRECISION"}:
         disposition = "INCONCLUSIVE"
     elif reasons:
         disposition = "REJECT"
@@ -194,7 +198,7 @@ def decide(policy, plan, receipts):
         reasons = ["FIXED_CORPUS_RULES_MET"]
     report.update(disposition=disposition, reasonIds=reasons,
                   tokenSavings=None if savings is None else float(savings),
-                  priceSavings=None if not baseline["priceUsd"] or candidate["priceUsd"] is None else
+                  priceSavings=None if baseline["criticalFalsePass"] or not baseline["priceUsd"] or candidate["priceUsd"] is None else
                   (baseline["priceUsd"] - candidate["priceUsd"]) / baseline["priceUsd"])
     return report
 
