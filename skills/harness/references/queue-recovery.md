@@ -62,6 +62,12 @@ terminal state when its assignment finishes.
 Pickup never recommends a fresh owner for a unit recorded as `abandoned` or
 `zombie-reconciled`. Its pending dispatch or an owner not confirmed stopped still
 reserves its scope. To resume that unit, set its state to `building` first.
+Only `building` permits ordinary replacement. A completed unit can request fresh
+verification when its open PR lacks a current independent pass. Unknown legacy
+states, `pending`, `needs-verify`, `blocked`, and `needs-human` hold replacement.
+Changing a state never resolves an operator gate or a pending action. A local
+completed unit without a PR preserves its historical result without establishing
+independent verification.
 
 Checkpoint writes `checkpoint.json` atomically under the existing process lock.
 It captures the unit table, exact-head verification ledger, frontier, gates,
@@ -147,6 +153,11 @@ For an open PR, a completed unit or action receipt cannot replace a passing
 current-head verdict. Failed verification needs a fix. Blocked verification
 holds for the environment. Missing or type-check-only evidence needs behavioral
 verification. Pickup preserves completed receipts while reporting that work.
+Supply `--trusted-reviewer <GitHub-user-ID>` and `--author <pr>=<GitHub-user-ID>`
+for each trusted reviewer and patch author to evaluate independent evidence.
+The [store contract](orchestration-store.md) defines the authenticated review,
+evidence digest, and supersession requirements. Without that policy, reports
+remain informational. A conflicting review holds for reconciliation.
 
 For a confirmed active owner, continue observation instead of dispatching a
 second writer. Read the replacement packet's `operator_gates` before dispatch.

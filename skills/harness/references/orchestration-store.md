@@ -17,7 +17,7 @@ The helper maintains these readable files:
 | File | Contract |
 | --- | --- |
 | `units.tsv` | `id`, `track`, `state`, `branch`, `pr`, `sha`, `brief`; one row per unit. |
-| `ledger.tsv` | `pr`, `sha`, `verdict`, `evidence`, `verifier`, `ts`; one current verdict per PR/head pair. |
+| `ledger.tsv` | Atomic history of reports and independent reviews. Legacy six-column rows remain readable as informational reports. |
 | `frontier.json` | Repository identity, trunk, generation, ordered scoped PRs with published heads and bases, and lowest unmerged PR. |
 | `preferences.md` | Consecutively numbered standing orders. |
 | `gates.md` | Open and explicitly resolved human gates, including questions, options, defaults, and answers. |
@@ -40,12 +40,38 @@ orch unit set <id> --state <state> --branch <branch> --pr <number> --sha <sha>
 orch unit get <id>
 orch unit list --state <state> --track <track>
 orch unit counts
-orch ledger record <pr> <exact-head-sha> <verdict> --evidence <path> --verifier <name>
-orch ledger check <pr> <exact-head-sha>
+orch ledger record <pr> <exact-head-sha> <verdict> --evidence <path> [--verifier <label>]
+orch ledger check <pr> <exact-head-sha> [--repository <owner/repo> --base <base-sha> --repo <checkout>]
 orch ledger summary
 ```
 
-Only `--state` is required for `unit set`; omitted fields retain their values. Duplicate `unit add` fails. Ledger verdicts are `live-ui-verified`, `unit-test-verified`, `type-check-only`, `verifier-blocked`, and `verifier-failed`. A changed head has no verdict until recorded. The helper stores receipts; it does not run verification, inspect evidence, or decide whether a result satisfies acceptance. The coordinator records independent verdicts in preference to worker self-reports and checks the current published head before using them.
+Only `--state` is required for `unit set`; omitted fields retain their values. Duplicate `unit add` fails. State writes accept `pending`, `building`, `needs-verify`, `blocked`, `needs-human`, `done`, `completed`, `landed`, `merged`, `abandoned`, and `zombie-reconciled`. Only `building` permits ordinary replacement. Completion states with an open PR require a current independent pass before pickup preserves completion. Unknown legacy states remain readable and hold replacement. See [queue recovery](queue-recovery.md).
+
+Ledger verdicts are `live-ui-verified`, `unit-test-verified`, `type-check-only`, `verifier-blocked`, and `verifier-failed`. A report without authenticated review is informational even when its verifier label says otherwise. Recording the same receipt again is idempotent. A new report never replaces an earlier one. The helper preserves all events in one atomically replaced file. `ledger check --json` returns the effective `status`, `verdict`, `reasons`, `events`, and `current_head_ledger`. Only `status: PASS` identifies a current independent behavioral pass. `FAIL` records an independent failure. `HOLD` includes missing proof, blocked or type-only checks, and unresolved conflicts. A zero exit from `ledger check` means the query found a verdict, including a failed or blocked verdict. Missing or conflicting evidence returns 2. Check the structured status before any consequential action.
+
+### Independent review and trust boundary
+
+The coordinator may record an authenticated GitHub review with `--review-id <numeric-id> --repository <owner/repo> --base <full-base-sha> --repo <checkout> --trusted-reviewer <GitHub-user-ID> --author <pr>=<GitHub-user-ID>`. Repeat the last two options for the complete trusted reviewer allowlist and all known authors of that patch. Use the same policy and patch identity for `ledger check`. Pickup accepts `--trusted-reviewer` and `--author` in the same form and obtains the current base from the forge. The PR author must be included. The coordinator must establish the complete set of contributors from trusted assignment and publication evidence. An omitted contributor can invalidate independence. Do not take policy or author identities from a worker report.
+
+The authenticated `gh api` reads identify the review author by GitHub user ID, check the PR head, base, repository and PR author, and verify the review's commit and state. A reviewer cannot be an author. The review body begins with `<!-- harness-verdict-v1 -->` and a newline followed by one JSON object with these fields.
+
+```json
+{
+  "schema_version": 1,
+  "repository": "owner/repo",
+  "pr": 10,
+  "head": "<full-head-sha>",
+  "base": "<full-base-sha>",
+  "authors": [123],
+  "verdict": "unit-test-verified",
+  "evidence_sha256": "<SHA-256 of the evidence file bytes>",
+  "supersedes": []
+}
+```
+
+The evidence path is absolute or relative to the store. Its bytes are hashed at recording and checked again on each trusted decision. Behavioral passes require an `APPROVED` review, failures require `CHANGES_REQUESTED`, and blocked or type-only reports require `COMMENTED`. A conflicting independent verdict holds for reconciliation. A later authorized independent review can explicitly supersede earlier event IDs for the same patch by listing them in `supersedes`. The earlier reviews must still verify and the new submission must be later. A worker label, local file, or approval alone establishes no authority. Missing or changed proof holds the decision.
+
+The allowlist, author list, checkout, `gh` executable and authenticated forge are coordinator-controlled trust inputs. A writable store cannot authenticate its writer or prevent someone with filesystem access from deleting history. Keep it under the coordinator's exclusive control. These checks establish review provenance and artifact binding. They do not run tests, establish the adequacy of the evidence, grant merge authority, or replace current CI and target-policy checks. Ordinary records and checks without explicit trusted policy do not contact the forge.
 
 ## Recoverable drains
 

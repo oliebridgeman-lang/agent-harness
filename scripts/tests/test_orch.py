@@ -67,8 +67,48 @@ class OrchestrationTests(unittest.TestCase):
         missing = self.call("ledger", "check", "10", "b" * 40, code=2)
         self.assertEqual(missing["verdict"], "NOT-VERIFIED")
         self.call("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", "reports/failure.md", "--verifier", "reviewer")
-        self.assertEqual(self.call("ledger", "check", "10", "a" * 40)["verdict"], "verifier-failed")
-        self.assertEqual(self.call("ledger", "summary"), {"verifier-failed": 1})
+        result = self.call("ledger", "check", "10", "a" * 40, code=2)
+        self.assertEqual(result["verdict"], "NOT-VERIFIED")
+        self.assertEqual([event["verdict"] for event in result["events"]], ["unit-test-verified", "verifier-failed"])
+        self.assertEqual(self.call("ledger", "summary"), {"unit-test-verified": 1, "verifier-failed": 1})
+
+    def test_legacy_ledger_is_readable_and_never_promoted(self):
+        path = self.store / "ledger.tsv"
+        legacy = "\t".join(orch.LEGACY_LEDGER_FIELDS) + "\n10\t" + "a" * 40 + "\tunit-test-verified\told.md\treviewer\t2020\n"
+        path.write_text(legacy, encoding="utf-8")
+        first = self.call("ledger", "check", "10", "a" * 40, code=2)
+        self.assertEqual(first["verdict"], "NOT-VERIFIED")
+        self.assertEqual(first["events"][0]["evidence"], "old.md")
+        self.assertEqual(path.read_text(encoding="utf-8"), legacy)
+        self.call("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", "new.md")
+        second = self.call("ledger", "check", "10", "a" * 40, code=2)
+        self.assertEqual(first["events"][0], second["events"][0])
+        self.assertEqual(len(second["events"]), 2)
+
+    def test_ledger_publication_is_atomic_and_replay_is_idempotent(self):
+        self.call("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", "failure.md")
+        path = self.store / "ledger.tsv"
+        old = path.read_bytes()
+        replace = os.replace
+        for after_replace in (False, True):
+            def interrupt(source, target):
+                if Path(target) == path:
+                    if after_replace:
+                        replace(source, target)
+                    raise OSError("interrupted publication")
+                return replace(source, target)
+            with patch.object(orch.os, "replace", side_effect=interrupt):
+                self.call("ledger", "record", "10", "a" * 40, "unit-test-verified", "--evidence", "worker.md", code=1)
+            rows = orch.read_ledger(self.store)
+            if after_replace:
+                self.assertEqual([r["verdict"] for r in rows], ["verifier-failed", "unit-test-verified"])
+            else:
+                self.assertEqual(path.read_bytes(), old)
+                self.assertEqual(len(rows), 1)
+        published = path.read_bytes()
+        replay = self.call("ledger", "record", "10", "a" * 40, "unit-test-verified", "--evidence", "worker.md")
+        self.assertEqual(path.read_bytes(), published)
+        self.assertEqual(replay["event_id"], orch.read_ledger(self.store)[1]["event_id"])
 
     def test_drain_replays_unacknowledged_batch_and_keeps_later_arrivals(self):
         self.add_unit()
