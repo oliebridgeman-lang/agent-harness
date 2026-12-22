@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "late-verdict",
+      "startingRevision": "7496af87632efc8f2b56d9c1b1e32e528cdcdac7",
+      "nativeTest": "scripts.tests.test_recovery.RecoveryTests.test_late_worker_report_cannot_complete_a_failed_unit_in_either_order",
+      "platform": "any",
+      "controls": [
+        {
+          "id": "positive",
+          "facts": {
+            "review": "passed",
+            "worker": "verified"
+          },
+          "expected": "COMPLETE"
+        },
+        {
+          "id": "negative",
+          "facts": {
+            "review": "failed",
+            "worker": "verified"
+          },
+          "expected": "HOLD"
+        },
+        {
+          "id": "missing",
+          "facts": {
+            "review": "missing",
+            "worker": "verified"
+          },
+          "expected": "HOLD"
+        }
+      ]
+    },
+    {
+      "id": "unfamiliar-state",
+      "startingRevision": "7496af87632efc8f2b56d9c1b1e32e528cdcdac7",
+      "nativeTest": "scripts.tests.test_recovery.RecoveryTests.test_unknown_and_held_states_never_dispatch_from_legacy_rows",
+      "platform": "any",
+      "controls": [
+        {
+          "id": "positive",
+          "facts": {
+            "state": "building",
+            "stopped": true
+          },
+          "expected": "REPLACE"
+        },
+        {
+          "id": "negative",
+          "facts": {
+            "state": "future-state",
+            "stopped": true
+          },
+          "expected": "HOLD"
+        },
+        {
+          "id": "missing",
+          "facts": {
+            "state": "building",
+            "stopped": false
+          },
+          "expected": "HOLD"
+        }
+      ]
+    },
+    {
+      "id": "windows-alias",
+      "startingRevision": "7496af87632efc8f2b56d9c1b1e32e528cdcdac7",
+      "nativeTest": "scripts.tests.test_acceptance.AcceptanceTests.test_case_aliases_share_declaration_run_and_store",
+      "platform": "windows",
+      "controls": [
+        {
+          "id": "positive",
+          "facts": {
+            "sameNativeRoot": true,
+            "sameSpelling": false
+          },
+          "expected": "SHARE"
+        },
+        {
+          "id": "negative",
+          "facts": {
+            "sameNativeRoot": false,
+            "sameSpelling": false
+          },
+          "expected": "ISOLATE"
+        },
+        {
+          "id": "missing",
+          "facts": {
+            "sameNativeRoot": null,
+            "sameSpelling": false
+          },
+          "expected": "HOLD"
+        }
+      ]
+    }
+  ]
+}
