@@ -1,5 +1,7 @@
 # Engineering tickets
 
+Use the [branch guide](ASSURANCE-BRANCHES.md) to find each ticket’s implementation, rationale and next check.
+
 Start with the [prioritised engineering assurance queue](ASSURANCE.md). Its 11 tickets are grouped under `tickets/6/`. The queue records dependencies, deterministic acceptance rules and the disposition of every earlier main and upstream research ticket.
 
 ## Historical issue snapshot
