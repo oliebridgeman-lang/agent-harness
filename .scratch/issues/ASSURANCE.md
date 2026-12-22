@@ -20,11 +20,17 @@ P0 addresses false completion, unsafe recovery, incorrect refusal and the entry 
 | [AH-6.6](tickets/6/6.6.md) | P1 | Require a discriminating test for a claimed fix | Waiting | 6.1 |
 | [AH-6.7](tickets/6/6.7.md) | P0 | Run a shared test suite on Windows, macOS and Linux | In progress | 6.4 for path checks |
 | [AH-6.8](tickets/6/6.8.md) | P1 | Send only unresolved evidence to an agent | Waiting | 6.1 |
-| [AH-6.9](tickets/6/6.9.md) | P1 | Build a scored regression corpus and cost baseline | Offline review | – |
+| [AH-6.9](tickets/6/6.9.md) | P1 | Build a scored regression corpus and cost baseline | Fix required | – |
 | [AH-6.10](tickets/6/6.10.md) | P2 | Compare scoped skills and selective review | Conditional | 6.8, 6.9 |
 | [AH-6.11](tickets/6/6.11.md) | P3 | Evaluate Jev only for residual diagnostic ranking | Deferred | 6.9, 6.10 |
 
 The first implementation snapshot combines 6.1, 6.2, 6.3, 6.4, 6.7 and the offline part of 6.9. Reconcile the current validation evidence before sign-off. A waiting ticket becomes ready when its named inputs have passing evidence. Conditional and deferred tickets also require their own triggers.
+
+## Latest review decision
+
+**Handover approved. Merge on hold.** At `9d78fee` all five declared gates passed. Windows discovery ran 508 tests, with 480 passes and 28 skips. The native runner classified four skips as blocked and 24 as unsupported. There were no failed IDs. The full receipt correctly refused to verify. See [AH-6.7](tickets/6/6.7.md) for the capabilities needed.
+
+The three selected native corpus controls passed. Sol review found a separate false pass when a native assertion is marked as an expected failure. [AH-6.9 AC6](tickets/6/6.9.md) records the required regression. Recheck the fix and the actual candidate head before landing.
 
 ## First integration evidence
 
