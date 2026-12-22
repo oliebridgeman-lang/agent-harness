@@ -83,6 +83,8 @@ PLATFORM_SKIPS = (
 )
 
 CAPABILITY_BLOCKS = {
+    "test_review_upstream.EvidenceTests.test_symlink_local_evidence_is_rejected_not_followed": ("Windows symlink privilege unavailable", "Windows symlink privilege unavailable"),
+    "test_worktree_audit.WorktreeAuditTests.test_symlinked_repository_and_receipt_paths_match_and_report_canonical_paths": ("Windows symlink privilege unavailable", "Windows symlink privilege unavailable"),
     "test_acceptance.AcceptanceTests.test_case_aliases_share_declaration_run_and_store": ("volume is case-sensitive", "case-insensitive volume unavailable"),
     "test_acceptance.AcceptanceTests.test_case_distinct_worktrees_do_not_share_evidence": ("volume is case-insensitive", "case-sensitive volume unavailable"),
     "test_acceptance.AcceptanceTests.test_legacy_alias_record_is_reused_when_binding_is_provable": ("volume is case-sensitive", "case-insensitive volume unavailable"),

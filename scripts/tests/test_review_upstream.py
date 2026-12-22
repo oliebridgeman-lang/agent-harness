@@ -725,7 +725,9 @@ class EvidenceTests(RepositoryFixture):
         try:
             entrypoint.symlink_to("unreadable")
         except OSError as exc:
-            self.skipTest(f"symlinks unavailable: {exc}")
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable")
+            raise
         self.commit_harness()
         with self.assertRaises(monitor.MonitorError) as raised:
             self.gather()

@@ -64,8 +64,10 @@ class WorktreeAuditTests(unittest.TestCase):
         link = self.root / "link"
         try:
             os.symlink(self.root, link, target_is_directory=True)
-        except (OSError, NotImplementedError) as error:
-            self.skipTest(f"symlinks unavailable: {error}")
+        except OSError as error:
+            if os.name == "nt" and getattr(error, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable")
+            raise
         lexical_repo = link / self.repo.name
         self.receipt(path=str(link / self.worktree.name))
         value = json.loads(self.usage.read_text())
