@@ -94,6 +94,22 @@ class PreflightTests(unittest.TestCase):
         return preflight.preflight(raw, pin or sha(raw), s, allowed, self.root,
                                    runner=runner if runner is not None else FakeRunner())
 
+    def test_frozen_cases_preserve_git_environment(self):
+        environment = {**os.environ, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.quotepath",
+                       "GIT_CONFIG_VALUE_0": ""}
+
+        def probe():
+            result = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"],
+                                    cwd=SCRIPT.parents[3], env=os.environ, capture_output=True)
+            self.assertEqual(0, result.returncode, "Git must accept the inherited configuration")
+            self.assertEqual(b"true", result.stdout.strip())
+
+        with patch.object(os, "environ", environment):
+            probe()
+            self.test_frozen_cases_are_local_and_repeatable_without_credentials()
+            probe()
+            self.assertIn("GIT_CONFIG_VALUE_0", os.environ)
+
     def test_frozen_cases_are_local_and_repeatable_without_credentials(self):
         failed = preflight.CommandResult(1, stderr=b"assertion: owner was lost")
         infra = preflight.CommandResult(2, stderr=b"tool could not start")
@@ -142,7 +158,7 @@ class PreflightTests(unittest.TestCase):
                         stack.enter_context(patch.object(socket, "socket", side_effect=AssertionError("Network is forbidden")))
                         stack.enter_context(patch.object(subprocess, "Popen", side_effect=AssertionError("Process is forbidden")))
                         stack.enter_context(patch.object(Path, "open", guarded_open))
-                        stack.enter_context(patch.dict(os.environ, {"OPENAI_API_KEY": "fixture"} if credentials_present else {}, clear=True))
+                        stack.enter_context(patch.object(os, "environ", {"OPENAI_API_KEY": "fixture"} if credentials_present else {}))
                         report = self.run_report(policy(), snapshot(changes), allowed, runner)
                     actual = (report["status"], report["checkIds"],
                               [item["code"] for item in report["reasons"]], runner.calls)

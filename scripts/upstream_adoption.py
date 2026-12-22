@@ -2,7 +2,6 @@
 """Reconcile a trusted monitor issue, owner decisions and their adoption PRs."""
 
 import argparse
-import fcntl
 from functools import partial
 import hashlib
 import json
@@ -517,7 +516,7 @@ class Worker:
             raise failure("The authenticated GitHub identity does not match the configured worker App")
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         with (self.directory / "adoption.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            review.lock_exclusive(lock)
             # Only open batches can take new decisions. Closed batches with work
             # in flight are discovered from their journals, independently of old snapshots.
             open_batches = {i["number"] for i in self.client.issues() if i.get("state") == "open"

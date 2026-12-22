@@ -3,7 +3,7 @@
 
 import argparse
 from dataclasses import asdict, dataclass
-import fcntl
+import errno
 import hashlib
 import json
 import os
@@ -13,6 +13,11 @@ import sys
 import tempfile
 import time
 from urllib.parse import urlparse
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 import monitor_upstream as monitor
 from check import COMMIT, NAME, check_record, load_index
@@ -507,15 +512,35 @@ def has_legacy_partial(receipts, prefix, key, evidence):
     return False
 
 
+def try_lock(lock):
+    try:
+        if os.name == "nt":
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+            return False
+        raise
+    return True
+
+
+def lock_exclusive(lock):
+    if os.name != "nt":
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    else:
+        while not try_lock(lock):
+            time.sleep(0.1)
+
+
 def review_queue(repository, state_dir, *, github=None, evidence=None, analyze=None, now=None, monitor_login=None):
     client = github or monitor.GitHub(repository)
     publishers = monitor.monitor_publishers(repository, monitor_login)
     state_dir = Path(state_dir).resolve()
     state_dir.mkdir(parents=True, exist_ok=True)
     with (state_dir / "review.lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not try_lock(lock):
             return Outcome("quiet", "Another reviewer is running")
         queue = find_queue(client, publishers)
         if queue is None:
