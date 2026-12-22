@@ -438,7 +438,8 @@ def unique_json_object(pairs):
 
 def pull_identity(repo_path, repository, pr, head, base, authors):
     if (not isinstance(repository, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", repository)
-            or not oid(head) or not oid(base) or not authors):
+            or type(pr) is not int or pr < 1 or not oid(head) or not oid(base) or not authors
+            or any(type(author) is not int or author < 1 for author in authors)):
         raise StoreError("trusted verification requires repository, full head/base SHAs and author IDs")
     row = gh_json(["api", f"repos/{repository}/pulls/{pr}"], repo_path)
     try:
@@ -502,7 +503,7 @@ def read_attestation(store, repo_path, repository, pr, head, base, authors, trus
 def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_path, authors):
     rows = [row for row in read_ledger(store) if row["pr"] == str(pr) and row["sha"] == head]
     result = {"pr": str(pr), "sha": head, "verdict": "NOT-VERIFIED", "status": "HOLD",
-              "events": rows, "reasons": [], "current_head_ledger": None}
+              "events": rows, "reasons": [], "current_head_ledger": None, "reconciliation_required": False}
     if not repository or not base or not trusted_reviewers or not authors or not repo_path:
         result["reasons"].append("trusted reviewer policy, patch identity and author IDs are required")
         return result
@@ -521,6 +522,7 @@ def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_p
         except (StoreError, OSError, ValueError, TypeError) as exc:
             result["reasons"].append(f"event {row['event_id']}: {exc}")
     if result["reasons"]:
+        result["reconciliation_required"] = True
         return result
     superseded = set()
     for event_id, (row, submitted) in valid.items():
@@ -530,6 +532,7 @@ def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_p
             else:
                 superseded.add(prior)
     if result["reasons"]:
+        result["reconciliation_required"] = True
         return result
     remaining = [row for event_id, (row, _) in valid.items() if event_id not in superseded]
     verdicts = {row["verdict"] for row in remaining}
@@ -537,6 +540,7 @@ def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_p
         result["reasons"].append("no authenticated independent verdict for this patch")
     elif len(verdicts) != 1:
         result["verdict"] = "RECONCILE"
+        result["reconciliation_required"] = True
         result["reasons"].append("conflicting independent verdicts require an explicit later recheck")
     else:
         verdict = next(iter(verdicts))
