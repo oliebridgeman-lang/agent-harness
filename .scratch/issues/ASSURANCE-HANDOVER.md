@@ -2,6 +2,8 @@
 
 **22 December 2026 · Review snapshot · Hold merge**
 
+Use the [branch guide](ASSURANCE-BRANCHES.md) for purpose, rationale and next actions. The revisions below identify the implementation snapshots before the shared documentation update. Validate the actual candidate head before landing.
+
 Start with [the integration commit](https://github.com/oliebridgeman-lang/agent-harness/commit/9d78fee007a5c5dc2a9bc052b6c84e31a011eaeb) on `codex/assurance-integration`. It includes all nine topic branches. The handover branch adds documentation only. Test the integration revision to compare like for like. The [assurance queue](ASSURANCE.md) carries the dependency order and links to the acceptance criteria.
 
 The fork's main branch remains at `69d9ceb`. Planning started from `7496af8` on `codex/engineering-assurance-2026-12-22`. No implementation ticket has final sign-off. No hosted workflows, releases or live model trials were enabled.
@@ -10,7 +12,7 @@ The fork's main branch remains at `69d9ceb`. Planning started from `7496af8` on 
 
 The team implemented the first group of deterministic checks and reviewed each area independently. Windows is the priority host. At handover the full Windows reruns on `9d78fee` have no recorded terminal disposition here. The latest complete full run before the fixes **failed**. Keep the merge on hold until current results and reviews are reconciled. Neither a topic test nor a timed-out run proves full coverage.
 
-| Branch under `codex/assurance-` | Head | Scope and strongest focused evidence |
+| Branch under `codex/assurance-` | Reviewed snapshot | Scope and strongest focused evidence |
 |---|---|---|
 | preflight | `7932c57` | AH-6.1. Trusted policy, selection, holds and zero-call controls. An absolute Python command cannot substitute an unpinned script. |
 | ledger | `ab8bb8d` | AH-6.2 and 6.3. Late reports cannot replace independent verdicts. Mixed-case forge identities reconcile. Former owners and pending external work retain scope reservations. |
