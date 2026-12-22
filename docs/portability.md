@@ -30,6 +30,46 @@ Use `main` for personally selected current skills and immutable release tags for
 
 Personal and work clones may use different selections. Shared assets should not depend on employer-private content; work-only instructions should remain in an approved work repository.
 
+## Running the Python assurance checks
+
+From the repository root, use the same command on Windows, macOS and Linux.
+Use the host's Python 3 executable (`python` or `python3`). The runner detects
+the host and runs `scripts/check.py` and the normal `scripts/tests` discovery.
+Each discovered module runs in its own Python process so a fixture cannot
+change the environment of later modules. Test IDs and assertions remain those
+of `unittest` discovery.
+
+```text
+python scripts/run_tests.py --report <new-receipt.json>
+python scripts/run_tests.py --module test_acceptance --timeout 120
+python scripts/run_tests.py --verify-report <new-receipt.json>
+```
+
+Choose a separate receipt outside the checkout for each OS and revision. The
+runner refuses to overwrite a file. A full claim requires a clean checkout,
+Git, Node, the lockfile, successful validation and complete test discovery.
+The receipt records the revision, cleanliness, tool versions, lockfile digest,
+commands, exit status, module counts and individual test outcomes. It omits
+raw subprocess output and environment values. Run a failing test directly with
+`python -m unittest discover -s scripts/tests -p test_acceptance.py -v` for
+diagnostics. Receipts are local evidence and have no signature.
+
+`--module` runs a bounded smoke check by module name. It never establishes a
+full claim. `--timeout` limits each command or module process. Verification
+checks a full receipt against the current clean checkout, tool versions and
+discovered IDs without rerunning the tests. A failed, blocked, stale, targeted
+or incomplete receipt cannot verify. The timeout stops the direct process.
+It does not establish containment of descendant processes.
+
+Outcomes are `passed`, `failed`, `blocked` and `unsupported`. A known
+platform-specific skip records the unavailable capability and does not
+establish support for that check. Other skips, missing imports, missing tests,
+fixture problems and missing tools block the claim. Unexpected failures remain
+failures. A passing full Python receipt covers the checks applicable on that
+host only. Unverified hosts have no support claim. The separate pinned Skills
+CLI installation and integration checks still require `npm ci --ignore-scripts`
+and `npm run test:skills` in the approved temporary environment.
+
 ## Operating system support
 
 This table covers the main skill scripts whose behaviour or test evidence differs by operating system. "Run" means a run is recorded on this fork. "Not run" means none is recorded. "Unknown" means the behaviour has not been established. GitHub Actions has not run on this fork.
