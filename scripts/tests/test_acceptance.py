@@ -166,6 +166,22 @@ else console.log(JSON.stringify({ok: true}));
         alternate = self.cli_at(other / "acceptance.json", "declare", 0, *option)
         self.assertNotEqual(declared["store"], alternate["store"])
 
+    def test_tracked_hardlinked_manifests_do_not_share_evidence(self):
+        other = self.root / "other.json"
+        try:
+            os.link(self.root / "acceptance.json", other)
+        except OSError as error:
+            self.skipTest(f"hardlinks unavailable: {error}")
+        self.commit("Track separate manifest paths")
+        self.assertTrue(os.path.samefile(self.root / "acceptance.json", other))
+        run = self.ready()
+        alternate = self.cli_at(other, "check", 1)
+        self.assertFalse(alternate["ready"])
+        self.assertNotEqual(run["store"], alternate["store"])
+        declared = self.cli_at(other, "declare")
+        self.assertNotEqual(run["store"], declared["store"])
+        self.assertEqual(run["runId"], self.cli("check")["runId"])
+
     def test_legacy_alias_record_is_reused_when_binding_is_provable(self):
         parent = self.mixed_parent()
         alias = parent.with_name("MIXED PARENT") / "PROJECT"
@@ -207,8 +223,21 @@ else console.log(JSON.stringify({ok: true}));
         checked = self.cli_at(alias / "acceptance.json", "check", 0, *option)
         self.assertEqual(report["runId"], checked["runId"])
         self.assertTrue(os.path.samefile(checked["store"], legacy))
+        canonical = self.cli("check", 0, *option)
+        self.assertEqual(checked["runId"], canonical["runId"])
+        self.assertTrue(os.path.samefile(canonical["store"], legacy))
         self.assertTrue(self.cli_at(alias / "acceptance.json", "run", 0, *option)["ready"])
         self.assertTrue(self.cli_at(alias / "acceptance.json", "check", 0, *option)["ready"])
+        declared = self.cli("declare", 0, *option)
+        self.assertTrue(os.path.samefile(declared["store"], legacy))
+        snapshot = json.loads((legacy / "declarations" / (declared["declarationId"] + ".json")).read_bytes())
+        self.assertEqual(snapshot["previous"], snapshot_id)
+        self.assertTrue(self.cli("run", 0, *option)["ready"])
+        self.assertTrue(self.cli_at(alias / "acceptance.json", "check", 0, *option)["ready"])
+        current_key = hashlib.sha256((report["repoRoot"] + "\0acceptance.json").encode()).hexdigest()
+        shutil.copytree(legacy, base / current_key)
+        for manifest in (self.root / "acceptance.json", alias / "acceptance.json"):
+            self.assertIn("multiple receipt stores", self.cli_at(manifest, "declare", 2, *option))
 
     def test_untracked_manifest_and_unrelated_root_are_rejected(self):
         untracked = self.root / "untracked.json"
