@@ -21,7 +21,7 @@ class WorktreeAuditTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.repo = self.root / "repository with spaces "
+        self.repo = self.root / ("repository with spaces" if os.name == "nt" else "repository with spaces ")
         self.repo.mkdir()
         self.git(self.repo, "init", "-b", "main")
         self.git(self.repo, "config", "user.name", "Audit fixture")
@@ -178,11 +178,13 @@ class WorktreeAuditTests(unittest.TestCase):
     def test_rename_and_newline_filenames_survive_status_parsing(self):
         self.receipt()
         self.git(self.worktree, "mv", "tracked.txt", "renamed file.txt")
-        (self.worktree / "notes\nwith newline.txt").write_text("keep\n")
+        name = "notes with spaces.txt" if os.name == "nt" else "notes\nwith newline.txt"
+        (self.worktree / name).write_text("keep\n")
         row = self.row()
         self.assertEqual(row["tracked"][0]["path"], "renamed file.txt")
         self.assertEqual(row["tracked"][0]["original_path"], "tracked.txt")
-        self.assertEqual(row["untracked"], ["notes\nwith newline.txt"])
+        self.assertEqual(row["untracked"], [name])
+        self.assertEqual(audit.parse_status(b"?? notes\nwith newline.txt\0")["untracked"], ["notes\nwith newline.txt"])
 
     def test_wrong_repository_receipt_is_rejected(self):
         self.receipt()
