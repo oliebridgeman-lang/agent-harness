@@ -1,4 +1,5 @@
 import copy
+import ctypes
 import hashlib
 import json
 import os
@@ -9,7 +10,6 @@ import subprocess
 import tempfile
 import time
 import unittest
-import unittest.mock
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills/harness/scripts/check-plan.mjs"
@@ -19,13 +19,15 @@ NODE = shutil.which("node")
 @unittest.skipUnless(NODE and shutil.which("git"), "Node and Git are required")
 class AcceptanceTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        self.child_env = None
+        self.temp = tempfile.TemporaryDirectory(prefix="ah")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "project"
         self.root.mkdir()
         self.git("init", "-q")
         self.git("config", "user.name", "Acceptance fixture")
         self.git("config", "user.email", "fixture@example.invalid")
+        self.git("config", "core.autocrlf", "false")
         self.manifest = {
             "version": 1,
             "repoRoot": ".",
@@ -67,10 +69,10 @@ else console.log(JSON.stringify({ok: true}));
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.root), *args], check=True,
-                              capture_output=True, text=True).stdout.strip()
+                              capture_output=True, text=True, env=self.child_env).stdout.strip()
 
     def save(self):
-        (self.root / "acceptance.json").write_text(json.dumps(self.manifest, indent=2) + "\n")
+        (self.root / "acceptance.json").write_bytes((json.dumps(self.manifest, indent=2) + "\n").encode())
 
     def commit(self, message="Update fixture"):
         self.git("add", ".")
@@ -78,9 +80,12 @@ else console.log(JSON.stringify({ok: true}));
         return self.git("rev-parse", "HEAD")
 
     def cli(self, action, code=0, *extra):
+        return self.cli_at(self.root / "acceptance.json", action, code, *extra)
+
+    def cli_at(self, manifest, action, code=0, *extra):
         result = subprocess.run([NODE, str(SCRIPT), "acceptance", action,
-                                 str(self.root / "acceptance.json"), *extra],
-                                capture_output=True, text=True)
+                                 str(manifest), *extra],
+                                capture_output=True, text=True, env=self.child_env)
         self.transcript.append(f"$ node check-plan.mjs acceptance {action} acceptance.json\n"
                                f"{result.stdout}{result.stderr}exit {result.returncode}\n")
         self.assertEqual(code, result.returncode, result.stdout + result.stderr)
@@ -95,6 +100,173 @@ else console.log(JSON.stringify({ok: true}));
         self.assertTrue(report["ready"])
         self.assertEqual(self.git("rev-parse", "HEAD"), report["head"])
         return report
+
+    def mixed_parent(self):
+        parent = Path(self.temp.name) / "Mixed Parent"
+        parent.mkdir()
+        destination = parent / self.root.name
+        self.root.rename(destination)
+        self.root = destination
+        return parent
+
+    def test_case_aliases_share_declaration_run_and_store(self):
+        parent = self.mixed_parent()
+        aliases = [parent / "PROJECT", parent.with_name("MIXED PARENT") / "project"]
+        if not all((alias / "acceptance.json").exists() for alias in aliases):
+            self.skipTest("volume is case-sensitive")
+        for alias in aliases:
+            with self.subTest(alias=alias):
+                self.assertTrue(os.path.samefile(self.root / "acceptance.json", alias / "acceptance.json"))
+                declared = self.declare()
+                run = self.cli_at(alias / "acceptance.json", "run")
+                checked = self.cli("check")
+                for report in (run, checked):
+                    self.assertTrue(report["ready"])
+                    self.assertEqual(declared["repoRoot"], report["repoRoot"])
+                    self.assertEqual(declared["store"], report["store"])
+                    self.assertEqual(run["runId"], report["runId"])
+                receipt = Path(run["store"], "runs", run["runId"], "receipt.json")
+                self.assertEqual(declared["declarationId"], json.loads(receipt.read_bytes())["declarationId"])
+
+    def test_linked_worktree_has_separate_store_and_rejects_replayed_receipt(self):
+        parent = self.mixed_parent()
+        linked = parent / "linked worktree"
+        self.git("worktree", "add", "-q", "-b", "linked-fixture", str(linked), "HEAD")
+        store = Path(self.temp.name) / "receipts"
+        option = ("--store", str(store))
+        declared = self.cli("declare", 0, *option)
+        run = self.cli("run", 0, *option)
+        linked_manifest = linked / "acceptance.json"
+        self.assertFalse(self.cli_at(linked_manifest, "check", 1, *option)["ready"])
+        linked_declared = self.cli_at(linked_manifest, "declare", 0, *option)
+        self.assertNotEqual(declared["store"], linked_declared["store"])
+        self.assertNotEqual(declared["repoRoot"], linked_declared["repoRoot"])
+        self.assertTrue(self.cli_at(linked_manifest, "run", 0, *option)["ready"])
+        alias_parent = parent.with_name("MIXED PARENT")
+        if alias_parent.exists() and os.path.samefile(parent, alias_parent):
+            aliased = self.cli_at(alias_parent / "linked worktree/acceptance.json", "check", 0, *option)
+            self.assertEqual(linked_declared["store"], aliased["store"])
+        shutil.copytree(declared["store"], linked_declared["store"], dirs_exist_ok=True)
+        replay = self.cli_at(linked_manifest, "check", 1, *option)
+        self.assertIn("another repository", " ".join(replay["problems"]))
+        self.assertEqual(run["runId"], self.cli("check", 0, *option)["runId"])
+
+    def test_case_distinct_worktrees_do_not_share_evidence(self):
+        parent = self.mixed_parent()
+        other = parent / "PROJECT"
+        if other.exists() and os.path.samefile(self.root, other):
+            self.skipTest("volume is case-insensitive")
+        self.git("worktree", "add", "-q", "-b", "case-fixture", str(other), "HEAD")
+        self.assertFalse(os.path.samefile(self.root, other))
+        store = Path(self.temp.name) / "receipts"
+        option = ("--store", str(store))
+        declared = self.cli("declare", 0, *option)
+        self.cli("run", 0, *option)
+        self.assertFalse(self.cli_at(other / "acceptance.json", "check", 1, *option)["ready"])
+        alternate = self.cli_at(other / "acceptance.json", "declare", 0, *option)
+        self.assertNotEqual(declared["store"], alternate["store"])
+
+    def test_legacy_alias_record_is_reused_when_binding_is_provable(self):
+        parent = self.mixed_parent()
+        alias = parent.with_name("MIXED PARENT") / "PROJECT"
+        if not (alias / "acceptance.json").exists() or not os.path.samefile(self.root, alias):
+            self.skipTest("volume is case-sensitive")
+        old_root = subprocess.run(
+            [NODE, "-e", "const fs=require('fs'), p=require('path'); console.log(fs.realpathSync(p.dirname(fs.realpathSync(process.argv[1]))))",
+             str(alias / "acceptance.json")], check=True, capture_output=True, text=True).stdout.strip()
+        if old_root == str(self.root.resolve()):
+            self.skipTest("filesystem already returns canonical spelling")
+        report = self.ready()
+        source = Path(report["store"])
+        base = Path(self.temp.name) / "legacy-store"
+        base.mkdir()
+        old_key = hashlib.sha256((old_root + "\0acceptance.json").encode()).hexdigest()
+        legacy = base / old_key
+        shutil.copytree(source, legacy)
+        run_dir = legacy / "runs" / report["runId"]
+        receipt_path = run_dir / "receipt.json"
+        receipt = json.loads(receipt_path.read_bytes())
+        snapshot = json.loads((legacy / "declarations" / (receipt["declarationId"] + ".json")).read_bytes())
+        snapshot["repoRoot"] = old_root
+        snapshot_bytes = (json.dumps(snapshot) + "\n").encode()
+        snapshot_id = hashlib.sha256(snapshot_bytes).hexdigest()
+        (legacy / "declarations" / (snapshot_id + ".json")).write_bytes(snapshot_bytes)
+        (legacy / "declaration.json").write_text(json.dumps({"id": snapshot_id}))
+        receipt["repoRoot"] = old_root
+        receipt["declarationId"] = snapshot_id
+        for gate in receipt["gates"]:
+            gate["declaredCwd"] = gate["cwd"] = old_root
+            for stream in ("stdout", "stderr"):
+                gate[stream]["path"] = str(legacy / Path(gate[stream]["path"]).relative_to(source))
+        receipt_bytes = (json.dumps(receipt) + "\n").encode()
+        receipt_path.write_bytes(receipt_bytes)
+        digest = hashlib.sha256(receipt_bytes).hexdigest()
+        (run_dir / "receipt.sha256").write_text(digest)
+        (legacy / "run.json").write_text(json.dumps({"id": report["runId"], "receiptSha256": digest}))
+        option = ("--store", str(base))
+        checked = self.cli_at(alias / "acceptance.json", "check", 0, *option)
+        self.assertEqual(report["runId"], checked["runId"])
+        self.assertTrue(os.path.samefile(checked["store"], legacy))
+        self.assertTrue(self.cli_at(alias / "acceptance.json", "run", 0, *option)["ready"])
+        self.assertTrue(self.cli_at(alias / "acceptance.json", "check", 0, *option)["ready"])
+
+    def test_untracked_manifest_and_unrelated_root_are_rejected(self):
+        untracked = self.root / "untracked.json"
+        untracked.write_bytes((self.root / "acceptance.json").read_bytes())
+        self.assertIn("tracked", self.cli_at(untracked, "declare", 2))
+        untracked.unlink()
+        subdir = self.root / "subdir"
+        subdir.mkdir()
+        self.manifest["repoRoot"] = "subdir"
+        self.save()
+        self.assertIn("actual repository root", self.cli("declare", 2))
+
+    def test_link_escaping_root_is_rejected(self):
+        outside = Path(self.temp.name) / "outside"
+        outside.mkdir()
+        link = self.root / "proof/escape"
+        link.parent.mkdir()
+        if os.name == "nt":
+            result = subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(outside)],
+                                    capture_output=True, text=True)
+            if result.returncode:
+                self.skipTest("Windows directory junction unavailable")
+        else:
+            link.symlink_to(outside, target_is_directory=True)
+        self.manifest["gates"][0]["cwd"] = "proof/escape"
+        self.save()
+        self.commit()
+        self.declare()
+        report = self.cli("run", 1)
+        self.assertIn("cwd must be within repoRoot", " ".join(report["problems"]))
+        self.assertFalse(self.cli("check", 1)["ready"])
+
+    def test_source_store_link_with_missing_descendant_is_rejected(self):
+        link = Path(self.temp.name) / "source-link"
+        if os.name == "nt":
+            result = subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(self.root)],
+                                    capture_output=True, text=True)
+            if result.returncode:
+                self.skipTest("Windows directory junction unavailable")
+        else:
+            link.symlink_to(self.root, target_is_directory=True)
+        self.assertIn("outside", self.cli("declare", 2, "--store", str(link / "missing")))
+
+    def test_generated_artifact_cannot_follow_a_link_outside_the_run(self):
+        gate = self.manifest["gates"][0]
+        gate["argv"] = [NODE, "-e", """
+const fs = require('fs'), path = require('path');
+fs.symlinkSync(process.env.HARNESS_ACCEPTANCE_REPO_ROOT, path.join(process.argv[1], 'escape'),
+  process.platform === 'win32' ? 'junction' : 'dir');
+console.log(JSON.stringify({ok:true}));
+""", "{run}"]
+        gate["artifacts"] = ["{run}/escape/tracked.txt"]
+        self.save()
+        self.commit()
+        self.declare()
+        report = self.cli("run", 1)
+        self.assertIn("artifact evidence", " ".join(report["problems"]))
+        self.assertFalse(self.cli("check", 1)["ready"])
 
     def test_retry_declaration_after_snapshot_before_pointer(self):
         declared = self.declare()
@@ -223,12 +395,15 @@ done
 exec "{real_git}" "$@"
 """)
         script.chmod(0o755)
-        with unittest.mock.patch.dict(os.environ, {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"}):
+        self.child_env = {**os.environ, "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"}
+        try:
             self.assertTrue(self.ready()["ready"])
             self.assertTrue(self.cli("check")["ready"])
             (self.root / "child/child/tracked.txt").write_text("changed")
             self.assertIn("child/child", " ".join(self.cli("check", 1)["problems"]))
             (self.root / "child/child/tracked.txt").write_text("original")
+        finally:
+            self.child_env = None
 
     def test_inherited_git_variables_do_not_change_submodule_readiness(self):
         self.add_nested_submodules()
@@ -241,13 +416,19 @@ exec "{real_git}" "$@"
         }
         leaf = self.root / "child/child/tracked.txt"
         for label, env in cases.items():
-            with self.subTest(label=label), unittest.mock.patch.dict(os.environ, env):
-                self.assertTrue(self.cli("check")["ready"])
-                leaf.write_text("changed")
+            with self.subTest(label=label):
+                head = self.git("rev-parse", "HEAD")
+                self.child_env = {**os.environ, **env}
                 try:
-                    self.assertIn("child/child", " ".join(self.cli("check", 1)["problems"]))
+                    self.assertTrue(self.cli("check")["ready"])
+                    leaf.write_text("changed")
+                    try:
+                        self.assertIn("child/child", " ".join(self.cli("check", 1)["problems"]))
+                    finally:
+                        leaf.write_text("original")
                 finally:
-                    leaf.write_text("original")
+                    self.child_env = None
+                self.assertEqual(head, self.git("rev-parse", "HEAD"))
 
     @unittest.skipIf(os.name == "nt", "Windows cannot create a path ending in a space")
     def test_clean_submodule_path_ending_in_a_space_stays_ready(self):
@@ -297,7 +478,8 @@ exec "{real_git}" "$@"
         self.save()
         self.commit()
         self.ready()
-        (self.root / "second\npath.txt").write_text("another path")
+        name = "second path.txt" if os.name == "nt" else "second\npath.txt"
+        (self.root / name).write_text("another path")
         self.commit()
         self.assertIn("changed-file", " ".join(self.cli("run", 1)["problems"]))
         self.git("branch", "-f", "rule-base", "HEAD")
@@ -576,7 +758,12 @@ console.log(JSON.stringify({source:'canonical'}));
     def test_valid_symlink_working_directory(self):
         actual = self.root / "actual"
         actual.mkdir()
-        (self.root / "linked").symlink_to("actual", target_is_directory=True)
+        try:
+            (self.root / "linked").symlink_to("actual", target_is_directory=True)
+        except OSError as error:
+            if os.name == "nt" and error.winerror == 1314:
+                self.skipTest("Windows symlink privilege unavailable")
+            raise
         gate = self.manifest["gates"][0]
         gate["cwd"] = "linked"
         gate["argv"][1] = "../probe.mjs"
@@ -588,7 +775,18 @@ console.log(JSON.stringify({source:'canonical'}));
     def test_interrupt_never_reuses_successful_run(self):
         report = self.ready()
         gate = self.manifest["gates"][1]
-        gate["argv"] = [NODE, "-e", "require('fs').writeFileSync('proof/started', 'yes'); setTimeout(() => {}, 3000)"]
+        gate["argv"] = [NODE, "-e", """
+const fs = require('fs');
+fs.writeFileSync('proof/starting', String(process.pid));
+fs.renameSync('proof/starting', 'proof/started');
+const deadline = Date.now() + 8000;
+const timer = setInterval(() => {
+  if (fs.existsSync('proof/stop') || Date.now() > deadline) {
+    fs.writeFileSync('proof/stopped', 'yes');
+    clearInterval(timer);
+  }
+}, 20);
+"""]
         (self.root / "proof").mkdir()
         self.save()
         self.commit()
@@ -597,11 +795,15 @@ console.log(JSON.stringify({source:'canonical'}));
                                     str(self.root / "acceptance.json")],
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 60
             while not (self.root / "proof/started").exists() and process.poll() is None:
                 self.assertLess(time.monotonic(), deadline, "gate did not start")
                 time.sleep(0.01)
-            process.send_signal(signal.SIGINT)
+            if os.name == "nt":
+                process.terminate()
+            else:
+                process.send_signal(signal.SIGINT)
+            (self.root / "proof/stop").write_text("stop")
             process.communicate(timeout=5)
             self.assertNotEqual(0, process.returncode)
             self.assertFalse(self.cli("check", 1)["ready"])
@@ -611,6 +813,36 @@ console.log(JSON.stringify({source:'canonical'}));
             if process.poll() is None:
                 process.kill()
                 process.communicate()
+            if (self.root / "proof/started").exists():
+                (self.root / "proof/stop").write_text("stop")
+                deadline = time.monotonic() + 10
+                pid = int((self.root / "proof/started").read_text())
+                while (self.windows_process_running(pid) if os.name == "nt"
+                       else not (self.root / "proof/stopped").exists()):
+                    self.assertLess(time.monotonic(), deadline, "fixture gate did not stop")
+                    time.sleep(0.02)
+
+    @staticmethod
+    def windows_process_running(pid):
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel.WaitForSingleObject.restype = wintypes.DWORD
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel.OpenProcess(0x00100000, False, pid)
+        if not handle:
+            if ctypes.get_last_error() == 87:
+                return False
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            result = kernel.WaitForSingleObject(handle, 0)
+            if result == 0xFFFFFFFF:
+                raise ctypes.WinError(ctypes.get_last_error())
+            return result == 258
+        finally:
+            kernel.CloseHandle(handle)
 
     def test_shared_premise_failures_accumulate_across_findings(self):
         self.manifest["gates"][0]["argv"][2] = "fail"
