@@ -1,0 +1,18 @@
+# Offline assurance scoring
+
+The scorer replays independently graded synthetic receipts without a model or network. Run from the repository root.
+
+```text
+python scripts/assurance_score.py evaluations/assurance/scoring/sample-v1.json
+python scripts/assurance_score.py evaluations/assurance/scoring/worked-v1.json
+python -m unittest scripts.tests.test_assurance_score
+python scripts/assurance_corpus.py
+```
+
+The published sample results beside the inputs include the SHA-256 of canonical policy, plan and receipts. The corpus names the starting revision and native regression test for each case. Its contract replay and guard-removal mutations exercise the public reference decisions. After integration, `python scripts/assurance_corpus.py --native` also runs those repository tests. Windows alias coverage requires a Windows host and suitable volume. An unavailable platform is blocked.
+
+The frozen policy specifies the cases, comparator versions, repetitions, maximum attempts, resource ceilings, quality thresholds and fixed-corpus comparison. Freeze the trial plan before collecting receipts. Each planned attempt must have exactly one receipt. Each case is one independent task. A task passes when all repetitions eventually pass. First-pass success requires every repetition to pass on its first attempt. Disagreement compares eventual outcomes between repetitions. All attempts contribute to resource totals, including failures. Input and output tokens form the total. Cached tokens are a subset of input tokens and are reported separately. Missing measurements remain unknown. Price savings require measured prices for both arms.
+
+The decision applies only to the fixed synthetic corpus. It does not estimate population effects or authorize a live trial. A critical false pass rejects the candidate. A resource ceiling, missing measurement or disagreement makes the comparison inconclusive. The worked example has three candidate attempts across two tasks, one eventual success, zero first-pass successes and 600 tokens per accepted task. With zero successes, cost per success is undefined.
+
+No comparator has demonstrably failed a realistic task in this corpus. AH-6.9's live comparison remains paused until a real failure is captured with its original prompt, declared authority, expected behavior and separate hidden controls. Keep the historical B0/B1/B2 protocol separate. A population claim needs a separately approved policy and uncertainty method.
