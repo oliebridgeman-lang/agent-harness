@@ -10,7 +10,11 @@ The fork's main branch remains at `69d9ceb`. Planning started from `7496af8` on 
 
 ## Current decision
 
-The team implemented the first group of deterministic checks and reviewed each area independently. Windows is the priority host. At handover the full Windows reruns on `9d78fee` have no recorded terminal disposition here. The latest complete full run before the fixes **failed**. Keep the merge on hold until current results and reviews are reconciled. Neither a topic test nor a timed-out run proves full coverage.
+**Sol approved the handover and held the merge.** The first corrective task is [AH-6.9 AC6](tickets/6/6.9.md). The native corpus runner can turn an expected assertion failure into a passing case. Add the three regression controls in the ticket and fix the classification. Keep full platform support and unattended process containment unverified.
+
+On Windows at `9d78fee`, the repository validator and all five declared gates passed. The acceptance run and check agreed on run `eca0f083-7de4-4e0c-ad4f-aee268767c1e`. All three selected native corpus tests passed without skips. Standard discovery exited 0 with 508 tests and 28 skips.
+
+The shared runner reported **480 passed, zero failed, four blocked and 24 unsupported**. Its exit 1 and refusal to verify a full claim reflect incomplete coverage. The blocked cases need a case-sensitive volume or symlink privileges. [AH-6.7](tickets/6/6.7.md) records the capability breakdown and receipt digest. Collect new evidence for any later candidate.
 
 | Branch under `codex/assurance-` | Reviewed snapshot | Scope and strongest focused evidence |
 |---|---|---|
@@ -24,7 +28,7 @@ The team implemented the first group of deterministic checks and reviewed each a
 | release-tests | `890a833` | AH-6.7. Release fixtures passed 12/12 with Git Bash, including refusal when the fake forge cannot load. |
 | scoring | `f13f5fa` | AH-6.9 offline only. 15 scorer tests passed. Three native corpus controls passed on integrated `95a5481`. Missing measurements and failed native cases no longer silently qualify. |
 
-## Evidence and limitations
+## Earlier run and remaining limitations
 
 On Windows with Python 3.13.15, Node 24.19.0 and Git 2.55.0.windows.3, all five declared gates passed at `4c3b96c7`. The wider native runner collected **499 IDs** and reported **457 passed, 13 failed, five blocked and 24 unsupported**. The full standard discovery run reported one failure, 17 errors and 29 skips, including subtest errors. The failing groups were audit path separators, the network restoration hook and Bash release fixtures. Their fixes passed the focused checks above. See [AH-6.7](tickets/6/6.7.md) for the original baseline and required evidence.
 
@@ -36,7 +40,7 @@ On Windows with Python 3.13.15, Node 24.19.0 and Git 2.55.0.windows.3, all five 
 
 ## Resume in order
 
-1. Check existing Windows logs for terminal summaries and verify the exact SHA. Reuse complete evidence. If absent or interrupted, use a clean checkout of the integration revision, with Git for Windows Bash available. Use an empty directory outside the checkout for new receipts. Keep credentials out of the test process.
+1. Start a correction branch from integration for AH-6.9. The commands below reproduce the earlier implementation snapshot in a separate clean checkout. Use the new candidate SHA for verification after edits. Keep credentials out of the test process and store receipts outside the checkout.
 
 ```powershell
 git switch --detach 9d78fee007a5c5dc2a9bc052b6c84e31a011eaeb
@@ -58,5 +62,5 @@ python -m unittest scripts.tests.test_preflight_trust
 ```
 
 3. Run the [same suite](../../docs/portability.md) on actual Linux and macOS hosts. Keep receipts separate. Follow AH-6.7 for the repeated Linux reference run, pinned temporary Skills CLI checks and baseline comparisons. Keep incomplete platform claims open. Leave hosted Actions disabled.
-4. Use Luna extra high for investigation, fixes and validation with separate Luna extra high reviewers. Obtain the outstanding Sol medium review of the exact integrated diff. The coordinator then verifies evidence and decides ticket status and any merge. Recheck the target branch and refresh evidence after changes.
+4. Use Luna extra high for investigation, fixes and validation with separate Luna extra high reviewers. Request a Sol medium recheck after the expected-failure fix. The coordinator verifies evidence and decides ticket status and any merge. Recheck the target branch and refresh evidence after changes.
 5. Leave AH-6.5, 6.6 and 6.8 dependent on their inputs. AH-6.10 remains conditional. Jev in AH-6.11 remains deferred. No paid comparison is authorised.
