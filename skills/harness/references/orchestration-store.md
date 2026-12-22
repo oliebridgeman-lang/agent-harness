@@ -71,6 +71,10 @@ The authenticated `gh api` reads identify the review author by GitHub user ID, c
 
 The evidence path is absolute or relative to the store. Its bytes are hashed at recording and checked again on each trusted decision. Behavioral passes require an `APPROVED` review, failures require `CHANGES_REQUESTED`, and blocked or type-only reports require `COMMENTED`. A conflicting independent verdict holds for reconciliation. A later authorized independent review can explicitly supersede earlier event IDs for the same patch by listing them in `supersedes`. The earlier reviews must still verify and the new submission must be later. A worker label, local file, or approval alone establishes no authority. Missing or changed proof holds the decision.
 
+GitHub repository names are compared without regard to case. Each matching row
+still requires its own authenticated attestation, and supersession uses the
+original event IDs.
+
 The allowlist, author list, checkout, `gh` executable and authenticated forge are coordinator-controlled trust inputs. A writable store cannot authenticate its writer or prevent someone with filesystem access from deleting history. Keep it under the coordinator's exclusive control. These checks establish review provenance and artifact binding. They do not run tests, establish the adequacy of the evidence, grant merge authority, or replace current CI and target-policy checks. Ordinary records and checks without explicit trusted policy do not contact the forge.
 
 ## Recoverable drains
