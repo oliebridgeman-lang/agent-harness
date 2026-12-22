@@ -1,0 +1,32 @@
+# Engineering assurance branches
+
+**22 December 2026 · Review in progress**
+
+Start with the [11 engineering tickets](ASSURANCE.md) for priority, dependencies and acceptance criteria. The [handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-handover/.scratch/issues/ASSURANCE-HANDOVER.md) records the evidence, limitations and commands to resume. These are repository tickets, so their IDs refer to Markdown files in this fork.
+
+**Use [integration](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-integration) for combined work.** Its [implementation snapshot](https://github.com/oliebridgeman-lang/agent-harness/commit/9d78fee007a5c5dc2a9bc052b6c84e31a011eaeb) already contains the nine topic snapshots below. Leave the topics separate for investigation. Merging them one by one would repeat work and could omit later corrections. The shared documentation describes the whole programme, including code absent from individual branches.
+
+| Branch | Ticket | Why it exists | Next action |
+|---|---|---|---|
+| [codex/engineering-assurance-2026-12-22](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/engineering-assurance-2026-12-22) | [All 11](ASSURANCE.md) | Reconcile the existing roadmap with the upstream assessment so overlapping proposals do not become duplicate work. | Use the ticket queue to select work. Review code on integration. |
+| [codex/assurance-preflight](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-preflight) | [AH-6.1](tickets/6/6.1.md) | Select trusted checks before calling a model. A candidate must not replace the check that judges it. | Run the preflight and trust modules with the compatibility fixes. Verify pins and zero model calls. |
+| [codex/assurance-ledger](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-ledger) | [AH-6.2](tickets/6/6.2.md), [AH-6.3](tickets/6/6.3.md) | Keep independent verdicts when a late worker reports success. Retain reservations when a checkpoint changes an owner or scope. | Replay both arrival orders, repository casing and stopped-owner controls. Hold unresolved conflicts. |
+| [codex/assurance-windows](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-windows) | [AH-6.4](tickets/6/6.4.md) | Recognise alternate spellings of a checkout without sharing receipts between distinct Git paths or worktrees. | Run the same acceptance cases on case-sensitive Linux. Check the cost of large shared stores. |
+| [codex/assurance-runner](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-runner) | [AH-6.7](tickets/6/6.7.md) | Give Windows, macOS and Linux one test collection with separate, revision-bound evidence. | Use the integrated runner on each native host. Verify each report and inspect blocked and unsupported IDs. |
+| [codex/assurance-compat](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-compat) | [AH-6.7](tickets/6/6.7.md), [AH-6.1](tickets/6/6.1.md) | Keep the parent Git environment intact across tests and use native locks where POSIX locking is unavailable. | Repeat the Git probe in the same process, exercise lock contention and check symlinks with suitable privileges. |
+| [codex/assurance-fixtures](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-fixtures) | [AH-6.7](tickets/6/6.7.md) | Run PR publication and receipt tests without a live forge or a POSIX-only launcher. | Replay both PR modules on each host and confirm that the fake forge receives the expected requests. |
+| [codex/assurance-native](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-native) | [AH-6.7](tickets/6/6.7.md) | Keep audit queue paths portable and exercise the real adoption hook through the host’s Bash. | Check legacy receipt preservation, canonical refresh and reconnect behavior with the release-test helper. |
+| [codex/assurance-release-tests](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-release-tests) | [AH-6.7](tickets/6/6.7.md) | Test the publisher offline on Windows and POSIX. A missing fake must stop the test before it reaches a real forge. | Run the release module including the missing-fake sentinel. Never publish a release as a test. |
+| [codex/assurance-scoring](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-scoring) | [AH-6.9](tickets/6/6.9.md) | Count retries, failures and missing measurements so a cheap false pass cannot win a comparison. | Replay the fixed samples and native corpus on integration. Capture a genuine comparator failure before a live trial. |
+| [codex/assurance-integration](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-integration) | [AH-6.1](tickets/6/6.1.md), [AH-6.2](tickets/6/6.2.md), [AH-6.3](tickets/6/6.3.md), [AH-6.4](tickets/6/6.4.md), [AH-6.7](tickets/6/6.7.md), [AH-6.9](tickets/6/6.9.md) | Combine the nine topic snapshots so tests exercise their dependencies together. | Reconcile the Windows reruns, gather native host evidence and obtain the remaining reviews before any merge. |
+| [codex/assurance-handover](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-handover) | [All 11](ASSURANCE.md) | Preserve the implementation snapshot, evidence limits and restart instructions for another maintainer. | Read the handover, check newer receipts and resume from the stated revision. Keep ticket sign-off separate from publication. |
+
+## Work that has no implementation branch yet
+
+- [AH-6.5](tickets/6/6.5.md) waits for trusted preflight and verdict evidence before automatic landing can be tested.
+- [AH-6.6](tickets/6/6.6.md) and [AH-6.8](tickets/6/6.8.md) wait for preflight. They cover proof that a fix works and sending only unresolved questions to a model.
+- [AH-6.10](tickets/6/6.10.md) needs a valid comparator and a cost baseline. [AH-6.11](tickets/6/6.11.md) keeps Jev deferred unless residual diagnostic ranking is worth testing.
+
+## Before landing
+
+A branch on the remote is a review snapshot. Test results belong to the recorded commit. Documentation changes also advance the branch head, so refresh evidence on the actual merge candidate. Keep the Windows, Linux and macOS results separate. Independent Luna review, final Sol review and coordinator sign-off have distinct roles. The coordinator decides whether each ticket meets its criteria and whether the candidate may land.
