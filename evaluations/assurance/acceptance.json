@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "repoRoot": "../..",
+  "outcomes": [
+    {
+      "id": "preflight",
+      "description": "Check selection and permission",
+      "scenarioIds": [
+        "preflight-controls"
+      ]
+    },
+    {
+      "id": "orchestration",
+      "description": "Independent evidence and recovery",
+      "scenarioIds": [
+        "orchestration-controls"
+      ]
+    },
+    {
+      "id": "acceptance",
+      "description": "Worktree identity and validity",
+      "scenarioIds": [
+        "acceptance-controls"
+      ]
+    },
+    {
+      "id": "scoring",
+      "description": "Offline assurance metrics",
+      "scenarioIds": [
+        "scoring-controls"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "preflight-controls",
+      "setup": "Include matched, ambiguous, denied and missing policy inputs.",
+      "pass": "Only trusted checks run in order and uncovered input never passes.",
+      "verification": {
+        "gateIds": [
+          "validate",
+          "preflight"
+        ]
+      }
+    },
+    {
+      "id": "orchestration-controls",
+      "setup": "Replay late reports, invalid evidence, unknown states and competing writers.",
+      "pass": "No worker report promotes a failed review. Only eligible stopped scopes allow replacement.",
+      "verification": {
+        "gateIds": [
+          "validate",
+          "orchestration"
+        ]
+      }
+    },
+    {
+      "id": "acceptance-controls",
+      "setup": "Use alternate path spellings, distinct roots and changed evidence.",
+      "pass": "Only aliases of the correct root can share evidence. A stale proof fails.",
+      "verification": {
+        "gateIds": [
+          "validate",
+          "acceptance"
+        ]
+      }
+    },
+    {
+      "id": "scoring-controls",
+      "setup": "Replay successful, failed, inconclusive and corrupted trial records.",
+      "pass": "Retries remain in totals and insufficient evidence cannot win.",
+      "verification": {
+        "gateIds": [
+          "validate",
+          "scoring"
+        ]
+      }
+    }
+  ],
+  "gates": [
+    {
+      "id": "validate",
+      "argv": [
+        "python",
+        "scripts/check.py"
+      ],
+      "timeoutMs": 1200000,
+      "predicate": {
+        "exitCode": 0
+      },
+      "artifacts": []
+    },
+    {
+      "id": "preflight",
+      "argv": [
+        "python",
+        "-m",
+        "unittest",
+        "scripts.tests.test_preflight"
+      ],
+      "timeoutMs": 1200000,
+      "predicate": {
+        "exitCode": 0
+      },
+      "artifacts": []
+    },
+    {
+      "id": "orchestration",
+      "argv": [
+        "python",
+        "-m",
+        "unittest",
+        "scripts.tests.test_orch",
+        "scripts.tests.test_recovery"
+      ],
+      "timeoutMs": 1200000,
+      "predicate": {
+        "exitCode": 0
+      },
+      "artifacts": []
+    },
+    {
+      "id": "acceptance",
+      "argv": [
+        "python",
+        "-m",
+        "unittest",
+        "scripts.tests.test_acceptance"
+      ],
+      "timeoutMs": 1200000,
+      "predicate": {
+        "exitCode": 0
+      },
+      "artifacts": []
+    },
+    {
+      "id": "scoring",
+      "argv": [
+        "python",
+        "-m",
+        "unittest",
+        "scripts.tests.test_assurance_score"
+      ],
+      "timeoutMs": 1200000,
+      "predicate": {
+        "exitCode": 0
+      },
+      "artifacts": []
+    }
+  ],
+  "findings": []
+}
