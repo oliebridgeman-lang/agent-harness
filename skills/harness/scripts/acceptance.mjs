@@ -217,13 +217,97 @@ function manifestInGit(root, manifestPath, relative) {
 	return matches[0];
 }
 
-function storeFor(base, root, relativeManifest, oldRoot, oldRelative) {
+function plainPath(file) {
+	const absolute = path.resolve(file);
+	const root = path.parse(absolute).root;
+	const parts = absolute.slice(root.length).split(path.sep).filter(Boolean);
+	if (parts.length > 256) return false;
+	let current = root;
+	for (const part of parts) {
+		current = path.join(current, part);
+		const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+		if (!stat || stat.isSymbolicLink()) return false;
+	}
+	return true;
+}
+
+function namespaceFile(directory, ...parts) {
+	const file = path.join(directory, ...parts);
+	if (!plainPath(file)) return null;
+	return fs.lstatSync(file).isFile() ? file : null;
+}
+
+function namespaceBytes(file, limit) {
+	requireInput(fs.lstatSync(file).size <= limit, "receipt namespace file exceeds inspection limit");
+	return fs.readFileSync(file);
+}
+
+function matchingNamespace(directory, key, root, manifestPath) {
+	const identities = [];
+	const pointer = namespaceFile(directory, "declaration.json");
+	if (!pointer) return null;
+	let anchored = false;
+	try {
+		let { id } = parseJSON(namespaceBytes(pointer, 4096));
+		const seen = new Set();
+		while (id) {
+			requireInput(/^[0-9a-f]{64}$/.test(id) && !seen.has(id) && seen.size < 1024, "invalid receipt declaration history");
+			seen.add(id);
+			const file = namespaceFile(directory, "declarations", `${id}.json`);
+			requireInput(file, "invalid receipt declaration file");
+			const bytes = namespaceBytes(file, 16 * 1024 * 1024);
+			requireInput(hash(bytes) === id, "declaration hash mismatch");
+			const value = parseJSON(bytes);
+			const parts = typeof value.manifestPath === "string" ? value.manifestPath.split("/") : [];
+			if (typeof value.repoRoot !== "string" || !path.isAbsolute(value.repoRoot)
+				|| path.resolve(value.repoRoot) !== value.repoRoot || value.repoRoot.length > 4096
+				|| path.parse(value.repoRoot).root.toLowerCase() !== path.parse(root).root.toLowerCase()
+				|| !parts.length || parts.some((part) => !part || part === "." || part === ".." || /[\\:]/.test(part))
+				|| !plainPath(value.repoRoot) || !sameFile(value.repoRoot, root)
+				|| !plainPath(path.join(value.repoRoot, ...parts)) || !sameFile(path.join(value.repoRoot, ...parts), manifestPath)) break;
+			identities.push({ root: value.repoRoot, manifest: value.manifestPath });
+			anchored ||= hash(`${value.repoRoot}\0${value.manifestPath}`) === key;
+			id = value.previous;
+		}
+	} catch (error) {
+		if (anchored) throw error;
+		return null;
+	}
+	return anchored ? identities : null;
+}
+
+function storeFor(base, root, relativeManifest, manifestPath, oldRoot, oldRelative) {
 	const current = path.join(base, hash(`${root}\0${relativeManifest}`));
-	const legacy = path.join(base, hash(`${oldRoot}\0${oldRelative}`));
-	if (legacy === current || oldRelative !== relativeManifest || !sameFile(oldRoot, root)
-		|| !fs.existsSync(legacy)) return current;
-	requireInput(!fs.existsSync(current), "multiple receipt stores match this checkout; preserve their history and select a separate store");
-	return legacy;
+	const old = path.join(base, hash(`${oldRoot}\0${oldRelative}`));
+	const matches = [];
+	const stat = fs.lstatSync(base, { throwIfNoEntry: false });
+	if (stat) {
+		requireInput(stat.isDirectory() && !stat.isSymbolicLink(), "receipt store base must be a directory");
+		const entries = fs.opendirSync(base);
+		try {
+			let entry;
+			let count = 0;
+			while ((entry = entries.readSync())) {
+				requireInput(++count <= 4096, "receipt store has too many namespaces to inspect safely");
+				if (!/^[0-9a-f]{64}$/.test(entry.name)) continue;
+				const directory = path.join(base, entry.name);
+				const entryStat = fs.lstatSync(directory);
+				requireInput(!entryStat.isSymbolicLink(), "receipt namespace must not be a link");
+				if (!entryStat.isDirectory()) continue;
+				const identities = matchingNamespace(directory, entry.name, root, manifestPath);
+				if (identities) matches.push({ directory, identities });
+			}
+		} finally { entries.closeSync(); }
+	}
+	if (fs.lstatSync(current, { throwIfNoEntry: false }) && !matches.some((match) => match.directory === current)) {
+		matches.push({ directory: current, identities: [] });
+	}
+	requireInput(old === current || !fs.lstatSync(old, { throwIfNoEntry: false })
+		|| matches.some((match) => match.directory === old), "legacy receipt namespace cannot be verified");
+	requireInput(matches.length <= 1, "multiple receipt stores match this checkout; preserve their history and select a separate store");
+	return { store: matches[0]?.directory || current, identities: [
+		{ root, manifest: relativeManifest }, ...(matches[0]?.identities || []),
+	] };
 }
 
 function context(file, storeOption) {
@@ -243,11 +327,12 @@ function context(file, storeOption) {
 	const oldManifest = fs.realpathSync(file);
 	const oldRoot = fs.realpathSync(path.resolve(path.dirname(oldManifest), manifest.repoRoot));
 	const oldRelative = path.relative(oldRoot, oldManifest).split(path.sep).join("/");
-	const store = storeFor(baseStore, root, relativeManifest, oldRoot, oldRelative);
+	const { store, identities } = storeFor(baseStore, root, relativeManifest, manifestPath, oldRoot, oldRelative);
 	requireInput(!fs.lstatSync(store, { throwIfNoEntry: false })?.isSymbolicLink(), "receipt namespace must not be a link");
-	const roots = [root, ...(sameFile(oldRoot, root) && oldRelative === relativeManifest ? [oldRoot] : [])];
-	return { root, roots, manifestPath, relativeManifest, rawManifest, manifest, manifestSha256: hash(rawManifest), store };
+	return { root, identities, manifestPath, relativeManifest, rawManifest, manifest, manifestSha256: hash(rawManifest), store };
 }
+
+const boundIdentity = (ctx, root, manifest) => ctx.identities.some((identity) => identity.root === root && identity.manifest === manifest);
 
 function atomicWrite(file, bytes) {
 	const temp = `${file}.${crypto.randomUUID()}.tmp`;
@@ -261,7 +346,11 @@ function atomicJSON(file, value) {
 
 function storePath(ctx, ...parts) {
 	requireInput(fs.existsSync(ctx.store), "receipt store has no run or declaration");
-	const file = path.join(ctx.store, ...parts);
+	let file = ctx.store;
+	for (const part of parts) {
+		file = path.join(file, part);
+		requireInput(!fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink(), "receipt file must not be a link");
+	}
 	requireInput(within(ctx.store, file), "receipt file must remain inside its namespace");
 	return file;
 }
@@ -325,10 +414,10 @@ function declaration(ctx, id) {
 	const bytes = readStore(ctx, "declarations", `${id}.json`);
 	requireInput(hash(bytes) === id, "declaration hash mismatch");
 	const value = parseJSON(bytes);
-	requireInput(ctx.roots.includes(value.repoRoot) && value.manifestPath === ctx.relativeManifest, "declaration belongs to another repository or manifest");
+	requireInput(boundIdentity(ctx, value.repoRoot, value.manifestPath), "declaration belongs to another repository or manifest");
 	requireInput(commitId(value.head), "invalid declaration HEAD");
 	requireInput(hash(value.rawManifest) === value.manifestSha256 && same(parseJSON(value.rawManifest), value.manifest), "declaration manifest hash mismatch");
-	requireInput(git(ctx.root, ["show", `${value.head}:${value.manifestPath}`], false) === value.rawManifest, "declaration does not match its committed manifest");
+	requireInput(git(ctx.root, ["show", `${value.head}:${ctx.relativeManifest}`], false) === value.rawManifest, "declaration does not match its committed manifest");
 	return value;
 }
 
@@ -459,7 +548,7 @@ function readRun(ctx, id, source = false) {
 	const bytes = readStore(ctx, "runs", id, "receipt.json");
 	requireInput(hash(bytes) === readStore(ctx, "runs", id, "receipt.sha256").toString("utf8").trim(), "run receipt hash mismatch");
 	const run = parseJSON(bytes);
-	requireInput([1, 2].includes(run.version) && run.runId === id && ctx.roots.includes(run.repoRoot) && run.manifestPath === ctx.relativeManifest, "run identity mismatch");
+	requireInput([1, 2].includes(run.version) && run.runId === id && boundIdentity(ctx, run.repoRoot, run.manifestPath), "run identity mismatch");
 	requireInput(commitId(run.head), "invalid run HEAD");
 	const recordedDir = run.gates.length ? path.dirname(path.dirname(run.gates[0].stdout.path)) : dir;
 	requireInput(sameLocation(recordedDir, dir), "run directory identity mismatch");
