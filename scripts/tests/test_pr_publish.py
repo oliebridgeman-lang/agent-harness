@@ -2,7 +2,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -12,6 +11,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "skills/harness/scripts/pr_publish.py"
 FIXTURE = Path(__file__).parent / "fixtures/pr_publish_gh.py"
+LAUNCHER = FIXTURE.with_name("pr_cli_launcher.py")
+GIT_FIXTURE = FIXTURE.with_name("pr_publish_git.py")
 REQUEST_ID = "630b9d5e-3f2a-4f7e-8b0c-2d5f9a8c1e42"
 
 
@@ -24,14 +25,16 @@ class PrPublishTests(unittest.TestCase):
         self.base_remote = self.root / "base.git"
         self.work = self.root / "work"
         self.work.mkdir()
-        self.bin = self.root / "bin"
-        self.bin.mkdir()
-        executable = self.bin / "gh"
-        shutil.copyfile(FIXTURE, executable)
-        executable.chmod(0o755)
+        self.hooks = self.root / "hooks"
+        self.hooks.mkdir()
+        self.git_executable = shutil.which("git")
+        if not self.git_executable:
+            self.fail("Git is required for the local publication fixture")
         self.scenario_path = self.root / "scenario.json"
         self.log = self.root / "calls.jsonl"
-        self.env = {**os.environ, "PATH": str(self.bin) + os.pathsep + os.environ.get("PATH", ""),
+        self.env = {**os.environ, "PR_TEST_GH_FIXTURE": str(FIXTURE),
+                    "PR_TEST_GIT": self.git_executable, "PR_TEST_GIT_FIXTURE": str(GIT_FIXTURE),
+                    "PR_TEST_PYTHON": sys.executable, "PR_TEST_GIT_RACE": "",
                     "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
                     "GIT_ALLOW_PROTOCOL": "file",
                     "PUBLISH_SCENARIO": str(self.scenario_path), "PUBLISH_LOG": str(self.log)}
@@ -40,7 +43,8 @@ class PrPublishTests(unittest.TestCase):
         self.git("init", "-b", "guessed-topic")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "user.name", "Fixture")
-        self.git("config", f"url.{self.remote}.insteadOf", "git@github.com:contributor/fork.git")
+        self.git("config", "core.hooksPath", str(self.hooks))
+        self.git("config", f"url.{self.remote.as_uri()}.insteadOf", "git@github.com:contributor/fork.git")
         self.git("remote", "add", "origin", str(self.base_remote))
         self.head = self.commit("initial")
         self.git("push", str(self.remote), "HEAD:refs/heads/actual-topic")
@@ -61,7 +65,7 @@ class PrPublishTests(unittest.TestCase):
                          "head_from_remote": True}
 
     def git(self, *arguments, check=True):
-        return subprocess.run(["git", *arguments], cwd=self.work, env=self.env,
+        return subprocess.run([self.git_executable, *arguments], cwd=self.work, env=self.env,
                               text=True, capture_output=True, check=check, timeout=10)
 
     def commit(self, content):
@@ -73,9 +77,14 @@ class PrPublishTests(unittest.TestCase):
     def run_cli(self, action="push", *arguments):
         self.scenario_path.write_text(json.dumps(self.scenario))
         self.log.unlink(missing_ok=True)
-        return subprocess.run([sys.executable, str(SCRIPT), action, "--repo", "fixture/project",
-                               "12", "--expected-head", self.head, *arguments], cwd=self.work,
-                              env=self.env, capture_output=True, text=True, timeout=10)
+        result = subprocess.run([sys.executable, str(LAUNCHER), str(SCRIPT), action, "--repo", "fixture/project",
+                                 "12", "--expected-head", self.head, *arguments], cwd=self.work,
+                                env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertTrue(self.log.exists(), result.stderr)
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual(calls[0]["arguments"][:2], ["api", "graphql"])
+        self.assertEqual(calls[0]["payload"]["variables"], {"owner": "fixture", "name": "project", "number": 12})
+        return result
 
     def refs(self, repository):
         result = self.git("--git-dir", str(repository), "for-each-ref", "--format=%(refname) %(objectname)")
@@ -103,7 +112,7 @@ class PrPublishTests(unittest.TestCase):
         self.assertEqual(self.refs(self.remote), {})
 
     def test_https_transport_uses_github_target_and_confirms_published_head(self):
-        self.git("config", f"url.{self.remote}.insteadOf", "https://github.com/contributor/fork.git")
+        self.git("config", f"url.{self.remote.as_uri()}.insteadOf", "https://github.com/contributor/fork.git")
         result = self.run_cli("push", "--transport", "https")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.refs(self.remote), {"refs/heads/actual-topic": self.new_head})
@@ -137,11 +146,15 @@ class PrPublishTests(unittest.TestCase):
         for replacement in (None, self.new_head):
             with self.subTest(replacement=replacement):
                 self.git("--git-dir", str(self.remote), "update-ref", "refs/heads/actual-topic", self.head)
-                hook = self.work / ".git/hooks/pre-push"
-                command = ["git", "--git-dir", str(self.remote), "update-ref"]
-                command += ["refs/heads/actual-topic", replacement] if replacement else ["-d", "refs/heads/actual-topic"]
-                hook.write_text("#!/bin/sh\n" + shlex.join(command) + "\n")
+                hook = self.hooks / "pre-push"
+                hook.write_text('#!/bin/sh\nexec "$PR_TEST_PYTHON" "$PR_TEST_GIT_FIXTURE" --move\n',
+                                encoding="utf-8", newline="\n")
                 hook.chmod(0o755)
+                self.env.update(RACE_REMOTE=str(self.remote), RACE_HEAD=replacement or "")
+                if replacement is None:
+                    self.env["RACE_DELETE"] = "1"
+                else:
+                    self.env.pop("RACE_DELETE", None)
                 result = self.run_cli()
                 self.assertEqual(result.returncode, 2, result.stderr)
                 expected = {"refs/heads/actual-topic": replacement} if replacement else {}
@@ -151,15 +164,7 @@ class PrPublishTests(unittest.TestCase):
         other = self.git("commit-tree", "HEAD^{tree}", "-p", self.head, "-m", "other").stdout.strip()
         self.git("push", str(self.remote), f"{other}:refs/testing/other")
         self.git("--git-dir", str(self.remote), "update-ref", "-d", "refs/testing/other")
-        shim = self.bin / "git"
-        shim.write_text("#!/usr/bin/env python3\n" "import os, subprocess, sys\n"
-                        "real, args = os.environ['RACE_GIT'], sys.argv[1:]\n"
-                        "if 'push' in args:\n"
-                        "    subprocess.run([real, '--git-dir', os.environ['RACE_REMOTE'], 'update-ref',\n"
-                        "                    'refs/heads/actual-topic', os.environ['RACE_HEAD']], check=True)\n"
-                        "sys.exit(subprocess.call([real, *args]))\n")
-        shim.chmod(0o755)
-        self.env.update(RACE_GIT=shutil.which("git"), RACE_REMOTE=str(self.remote), RACE_HEAD=other)
+        self.env.update(PR_TEST_GIT_RACE="1", RACE_REMOTE=str(self.remote), RACE_HEAD=other)
         result = self.run_cli()
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(self.refs(self.remote), {"refs/heads/actual-topic": other})
