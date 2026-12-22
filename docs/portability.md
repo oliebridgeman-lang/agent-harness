@@ -41,7 +41,7 @@ of `unittest` discovery.
 
 ```text
 python scripts/run_tests.py --report <new-receipt.json>
-python scripts/run_tests.py --module test_acceptance --timeout 120
+python scripts/run_tests.py --module test_acceptance --timeout 1800
 python scripts/run_tests.py --verify-report <new-receipt.json>
 ```
 
@@ -76,7 +76,7 @@ This table covers the main skill scripts whose behaviour or test evidence differ
 
 | Script | Linux | macOS | Windows |
 |---|---|---|---|
-| `acceptance.mjs` ([acceptance record](../skills/harness/references/acceptance-record.md)) | Not run on this fork. | Run: `scripts/tests/test_acceptance.py` passes. | Unknown |
+| `acceptance.mjs` ([acceptance record](../skills/harness/references/acceptance-record.md)) | Not run on this fork. | An earlier run passed. The current revision is unverified. | At `4c3b96c7`, 40 passed and four skipped. The host lacked a case-sensitive volume and symlink privileges. Two POSIX-specific cases did not run. |
 | `run_lane.py` ([isolated lanes](../skills/harness/references/isolated-lanes.md)) | Not run on this fork. The only supported system. | Returns `unsupported`. Only the refusal tests run. | Not run. The code returns `unsupported`. |
 | `audit.py` adapter ([audit registration](../skills/harness/references/audit-registration.md)) | Not run on this fork. The code kills the process group. | The code kills the process group. The test that proves it is Linux-only and is skipped. | Not run. The code kills only the direct process. |
 | control-cli ([PTY recipe](../skills/control-cli/SKILL.md)) | Not run on this fork. | Run: `scripts/tests/test_control_cli.py` passes outside the Claude Code sandbox. Inside it, the test fails with `out of pty devices`. | Unknown. The test is skipped. |

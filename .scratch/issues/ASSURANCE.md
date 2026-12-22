@@ -10,19 +10,27 @@ P0 addresses false completion, unsafe recovery, incorrect refusal and the entry 
 
 | ID | Priority | Work | State | Needs |
 |---|---|---|---|---|
-| [AH-6.1](tickets/6/6.1.md) | P0 | Run deterministic checks before asking a model | Ready | – |
-| [AH-6.2](tickets/6/6.2.md) | P0 | Protect independent verdicts from late worker reports | Ready | – |
-| [AH-6.3](tickets/6/6.3.md) | P0 | Hold unknown queue states before reassignment | Ready | – |
-| [AH-6.4](tickets/6/6.4.md) | P0 | Recognise the same Windows checkout across path aliases | Ready | – |
+| [AH-6.1](tickets/6/6.1.md) | P0 | Run deterministic checks before asking a model | In review | – |
+| [AH-6.2](tickets/6/6.2.md) | P0 | Protect independent verdicts from late worker reports | In review | – |
+| [AH-6.3](tickets/6/6.3.md) | P0 | Hold unknown queue states before reassignment | In review | – |
+| [AH-6.4](tickets/6/6.4.md) | P0 | Recognise the same Windows checkout across path aliases | In progress | – |
 | [AH-6.5](tickets/6/6.5.md) | P0 | Require current evidence before automatic landing | Waiting | 6.1, 6.2 |
 | [AH-6.6](tickets/6/6.6.md) | P1 | Require a discriminating test for a claimed fix | Waiting | 6.1 |
 | [AH-6.7](tickets/6/6.7.md) | P0 | Run a shared test suite on Windows, macOS and Linux | In progress | 6.4 for path checks |
 | [AH-6.8](tickets/6/6.8.md) | P1 | Send only unresolved evidence to an agent | Waiting | 6.1 |
-| [AH-6.9](tickets/6/6.9.md) | P1 | Build a scored regression corpus and cost baseline | Ready | – |
+| [AH-6.9](tickets/6/6.9.md) | P1 | Build a scored regression corpus and cost baseline | Offline review | – |
 | [AH-6.10](tickets/6/6.10.md) | P2 | Compare scoped skills and selective review | Conditional | 6.8, 6.9 |
 | [AH-6.11](tickets/6/6.11.md) | P3 | Evaluate Jev only for residual diagnostic ranking | Deferred | 6.9, 6.10 |
 
 Start 6.1, 6.2, 6.3 and 6.4 against their failing or missing controls. Coordinate the two edits to `orch.py`. The offline scorer in 6.9 can start alongside them. Its live trial remains paused. A waiting ticket becomes ready when the named inputs have passing evidence. Conditional and deferred tickets also require their own triggers.
+
+## First integration evidence
+
+At `4c3b96c7` on Windows, all five declared gates exited zero. The gates cover selected checks. Full discovery found additional portability failures in audit paths, the network-restoration hook and release shell fixtures. See [the Windows record](tickets/6/6.7.md) for counts. Recheck the current candidate before landing.
+
+Independent review reproduced a path to a false pass through an unpinned script, a verdict hidden by a repository case change and a lost reservation after a checkpoint refresh. The corrected preflight, trust, orchestration and recovery modules passed 71 tests together. Git still read the checkout after the run. Preflight currently accepts pinned direct Python scripts only. The host must establish trust in their dependencies.
+
+The [offline scorer](../../docs/assurance-scoring.md) uses synthetic measurements. Its results support testing the decision rules. No live comparison or adoption of Jev is scheduled.
 
 ## Decide before spending tokens
 
