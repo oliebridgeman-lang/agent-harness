@@ -16,7 +16,7 @@ P0 addresses false completion, unsafe recovery, incorrect refusal and the entry 
 | [AH-6.4](tickets/6/6.4.md) | P0 | Recognise the same Windows checkout across path aliases | Ready | – |
 | [AH-6.5](tickets/6/6.5.md) | P0 | Require current evidence before automatic landing | Waiting | 6.1, 6.2 |
 | [AH-6.6](tickets/6/6.6.md) | P1 | Require a discriminating test for a claimed fix | Waiting | 6.1 |
-| [AH-6.7](tickets/6/6.7.md) | P1 | Reproduce the assurance checks on supported runners | Waiting | 6.4 |
+| [AH-6.7](tickets/6/6.7.md) | P0 | Run a shared test suite on Windows, macOS and Linux | In progress | 6.4 for path checks |
 | [AH-6.8](tickets/6/6.8.md) | P1 | Send only unresolved evidence to an agent | Waiting | 6.1 |
 | [AH-6.9](tickets/6/6.9.md) | P1 | Build a scored regression corpus and cost baseline | Ready | – |
 | [AH-6.10](tickets/6/6.10.md) | P2 | Compare scoped skills and selective review | Conditional | 6.8, 6.9 |
