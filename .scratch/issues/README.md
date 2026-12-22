@@ -1,6 +1,10 @@
-# Issue snapshot
+# Engineering tickets
 
-This folder contains 8 detailed tickets grouped by the first part of each ID; closed tickets are removed and noted in the [roadmap](ROADMAP.md), which keeps the source order.
+Start with the [prioritised engineering assurance queue](ASSURANCE.md). Its 11 tickets are grouped under `tickets/6/`. The queue records dependencies, deterministic acceptance rules and the disposition of every earlier main and upstream research ticket.
+
+## Historical issue snapshot
+
+The [roadmap](ROADMAP.md) preserves 44 original decisions and links to eight retained investigation records. Use the queue above for current priorities. The research branch remains a separate, pinned reference.
 
 **Snapshot date:** 2026-12-07.
 
@@ -12,6 +16,7 @@ This folder contains 8 detailed tickets grouped by the first part of each ID; cl
 - tickets/3/: review and workflow, IDs 3.1 through 3.7.
 - tickets/4/: external research, IDs 4.1 through 4.11.
 - tickets/5/: governance and follow-through, IDs 5.1 through 5.6.
+- tickets/6/: engineering assurance, IDs 6.1 through 6.11 (added 2026-12-22).
 
 ## Contents and limits
 
