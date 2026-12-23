@@ -4,6 +4,10 @@ Portable agent skills, scripts, and conventions maintained across projects.
 Public skills are adapted deliberately, with sources and revisions tracked in [the registry](registry/skills.json).
 Project-specific instructions stay in their projects.
 
+**AH-6.4 and AH-6.7 · Separate review snapshot · 23 December 2026**
+
+Document native test prerequisites and keep reports separate. No changes to the runner. Four Windows checks remain blocked. Linux and macOS runs are deferred. [Current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md)
+
 **Engineering assurance** · [Branch purposes and next steps](.scratch/issues/ASSURANCE-BRANCHES.md) · [11 prioritised engineering tickets](.scratch/issues/ASSURANCE.md) · [Review handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-handover/.scratch/issues/ASSURANCE-HANDOVER.md)
 
 ## Install skills
