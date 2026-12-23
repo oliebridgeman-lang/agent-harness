@@ -784,6 +784,67 @@ for process in launched:
         self.assertEqual(unit["verification"], "NOT-VERIFIED")
         self.assertFalse(unit["same_scope_replacement_allowed"])
 
+    def test_unrecorded_independent_failure_holds_until_evidence_is_reconciled(self):
+        passed = self.review("unit-test-verified", supersedes=[])
+        failed = self.review("verifier-failed", supersedes=[])
+        rows = orch.read_ledger(self.store)
+        orch.write_table(self.store / "ledger.tsv", orch.LEDGER_FIELDS, rows[:1])
+        evidence = self.store / failed["evidence"]
+        contents = evidence.read_bytes()
+        evidence.unlink()
+
+        def record_failure():
+            return self.call("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", failed["evidence"],
+                             "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                             "--review-id", failed["review_id"], *self.policy())
+
+        def decision():
+            return self.trusted_pickup()["units"][0]["replacement_packet"]["ledger_decision"]
+
+        self.assertEqual(record_failure()["authority"], "informational")
+        self.assertEqual(decision()["status"], "HOLD")
+        evidence.write_bytes(contents)
+        self.assertEqual(decision()["status"], "HOLD")
+        self.assertEqual(record_failure()["authority"], "authenticated-review")
+        self.assertEqual(decision()["verdict"], "RECONCILE")
+        self.review("unit-test-verified", supersedes=[passed["event_id"], failed["event_id"]])
+        self.assertEqual(decision()["status"], "PASS")
+
+    def test_unavailable_scoped_review_holds_without_trusting_a_bogus_id(self):
+        self.review("unit-test-verified", supersedes=[])
+        receipt = self.call("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", "missing.md",
+                            "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                            "--review-id", "999", *self.policy())
+        self.assertEqual(receipt["authority"], "informational")
+
+        def decide():
+            return orch.ledger_decision(self.store, "fixture/repo", 10, "a" * 40, "b" * 40, {2}, self.root, {1})
+
+        with patch.object(orch, "gh_json", side_effect=self.fake_forge):
+            self.assertEqual(decide()["status"], "PASS")
+
+        def unavailable(arguments, repo):
+            if arguments == ["api", "repos/fixture/repo/pulls/10/reviews/999"]:
+                raise orch.ForgeReadError("fixture unavailable")
+            return self.fake_forge(arguments, repo)
+
+        with patch.object(orch, "gh_json", side_effect=unavailable):
+            self.assertEqual(decide()["status"], "HOLD")
+
+        reads = 0
+
+        def moved_patch(arguments, repo):
+            nonlocal reads
+            value = self.fake_forge(arguments, repo)
+            if arguments == ["api", "repos/fixture/repo/pulls/10"]:
+                reads += 1
+                if reads == 3:
+                    value["head"]["sha"] = "c" * 40
+            return value
+
+        with patch.object(orch, "gh_json", side_effect=moved_patch):
+            self.assertEqual(decide()["status"], "HOLD")
+
     def test_repository_case_does_not_hide_independent_failure(self):
         self.call("unit", "set", "u1", "--state", "done")
         failure = self.review("verifier-failed", repository="Fixture/Repo", supersedes=[])

@@ -75,6 +75,12 @@ GitHub repository names are compared without regard to case. Each matching row
 still requires its own authenticated attestation, and supersession uses the
 original event IDs.
 
+If a scoped review was recorded while its evidence or forge access was
+unavailable, the informational row is retained. When the forge confirms that
+review, the decision holds until the coordinator records it again with verified
+evidence. An unrelated or untrusted review cannot establish a verdict. An
+unavailable forge read also holds reconciliation of a scoped review.
+
 The allowlist, author list, checkout, `gh` executable and authenticated forge are coordinator-controlled trust inputs. A writable store cannot authenticate its writer or prevent someone with filesystem access from deleting history. Keep it under the coordinator's exclusive control. These checks establish review provenance and artifact binding. They do not run tests, establish the adequacy of the evidence, grant merge authority, or replace current CI and target-policy checks. Ordinary records and checks without explicit trusted policy do not contact the forge.
 
 ## Recoverable drains

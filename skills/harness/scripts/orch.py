@@ -40,6 +40,14 @@ class Missing(StoreError):
     pass
 
 
+class ForgeReadError(StoreError):
+    pass
+
+
+class PatchIdentityError(StoreError):
+    pass
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -170,13 +178,16 @@ def gh_json(arguments, repo):
         result = subprocess.run(["gh", *arguments], cwd=repo, capture_output=True,
                                 text=True, timeout=60, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise StoreError(f"gh read failed: {exc}") from exc
+        raise ForgeReadError(f"gh read failed: {exc}") from exc
     if result.returncode:
-        raise StoreError(f"gh read failed: {result.stderr.strip()}")
+        error = result.stderr.strip()
+        if "HTTP 404" in error:
+            raise StoreError(f"gh read failed: {error}")
+        raise ForgeReadError(f"gh read failed: {error}")
     try:
         return json.loads(result.stdout)
     except ValueError as exc:
-        raise StoreError("gh returned invalid JSON") from exc
+        raise ForgeReadError("gh returned invalid JSON") from exc
 
 
 def resolve_frontier(repo, expected):
@@ -444,30 +455,33 @@ def pull_identity(repo_path, repository, pr, head, base, authors):
     if (not isinstance(repository, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", repository)
             or type(pr) is not int or pr < 1 or not oid(head) or not oid(base) or not authors
             or any(type(author) is not int or author < 1 for author in authors)):
-        raise StoreError("trusted verification requires repository, full head/base SHAs and author IDs")
-    row = gh_json(["api", f"repos/{repository}/pulls/{pr}"], repo_path)
+        raise PatchIdentityError("trusted verification requires repository, full head/base SHAs and author IDs")
+    try:
+        row = gh_json(["api", f"repos/{repository}/pulls/{pr}"], repo_path)
+    except StoreError as exc:
+        raise PatchIdentityError(f"forge PR identity unavailable: {exc}") from exc
     try:
         identity = (row["number"], row["state"], row["head"]["sha"], row["base"]["sha"],
                     row["base"]["repo"]["full_name"], row["user"]["id"])
     except (KeyError, TypeError) as exc:
-        raise StoreError("forge returned incomplete PR identity") from exc
+        raise PatchIdentityError("forge returned incomplete PR identity") from exc
     number, state, actual_head, actual_base, actual_repo, author = identity
     if (type(number) is not int or number != pr or state != "open" or actual_head != head
             or actual_base != base or not isinstance(actual_repo, str)
             or not same_repository(actual_repo, repository) or type(author) is not int
             or author < 1 or author not in authors):
-        raise StoreError("forge PR identity, base or author differs from the requested scope")
+        raise PatchIdentityError("forge PR identity, base or author differs from the requested scope")
     return number, state, actual_head, actual_base, actual_repo.casefold(), author
 
 
-def read_attestation(store, repo_path, repository, pr, head, base, authors, trusted, review_id, evidence, verdict):
+def read_review_claim(repo_path, repository, pr, head, base, authors, trusted, review_id, verdict):
     if not repo_path or not Path(repo_path).is_dir() or not trusted or not authors:
         raise StoreError("trusted verification requires a repository path, reviewer allowlist and author IDs")
     before = pull_identity(repo_path, repository, pr, head, base, authors)
     review = gh_json(["api", f"repos/{repository}/pulls/{pr}/reviews/{review_id}"], repo_path)
     after = pull_identity(repo_path, repository, pr, head, base, authors)
     if before != after:
-        raise StoreError("PR identity changed during review verification")
+        raise PatchIdentityError("PR identity changed during review verification")
     expected_state = {"live-ui-verified": "APPROVED", "unit-test-verified": "APPROVED",
                       "verifier-failed": "CHANGES_REQUESTED", "verifier-blocked": "COMMENTED",
                       "type-check-only": "COMMENTED"}[verdict]
@@ -489,12 +503,13 @@ def read_attestation(store, repo_path, repository, pr, head, base, authors, trus
         raise StoreError("review identity, independence, state or submission time is invalid")
     shape(claim, {"schema_version", "repository", "pr", "head", "base", "authors", "verdict",
                   "evidence_sha256", "supersedes"}, "review attestation")
-    digest = evidence_digest(store, evidence)
+    digest = claim["evidence_sha256"]
     if (type(claim["schema_version"]) is not int or claim["schema_version"] != 1
             or type(claim["pr"]) is not int or claim["pr"] != pr or not same_repository(claim["repository"], repository)
             or claim["head"] != head or claim["base"] != base or not isinstance(claim["authors"], list)
             or any(type(author) is not int for author in claim["authors"]) or claim["authors"] != sorted(authors)
-            or claim["verdict"] != verdict or claim["evidence_sha256"] != digest):
+            or claim["verdict"] != verdict or not isinstance(digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)):
         raise StoreError("review attestation does not match the patch, authors, verdict or evidence")
     refs = claim["supersedes"]
     if (not isinstance(refs, list) or any(not isinstance(ref, str) or not re.fullmatch(r"[0-9a-f]{64}", ref)
@@ -502,6 +517,13 @@ def read_attestation(store, repo_path, repository, pr, head, base, authors, trus
         raise StoreError("review attestation has invalid supersession references")
     return {"reviewer_id": str(reviewer), "verifier": login, "evidence_sha256": digest,
             "supersedes": json.dumps(sorted(refs), separators=(",", ":")), "submitted": submitted.timestamp()}
+
+
+def read_attestation(store, repo_path, repository, pr, head, base, authors, trusted, review_id, evidence, verdict):
+    claim = read_review_claim(repo_path, repository, pr, head, base, authors, trusted, review_id, verdict)
+    if claim["evidence_sha256"] != evidence_digest(store, evidence):
+        raise StoreError("review evidence differs from the authenticated digest")
+    return claim
 
 
 def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_path, authors):
@@ -525,6 +547,20 @@ def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_p
             valid[row["event_id"]] = (row, attestation["submitted"])
         except (StoreError, OSError, ValueError, TypeError) as exc:
             result["reasons"].append(f"event {row['event_id']}: {exc}")
+    verified_reviews = {row["review_id"] for row, _ in valid.values()}
+    for row in rows:
+        if (not same_repository(row["repository"], repository) or row["base"] != base or row["reviewer_id"]
+                or not row["review_id"] or row["review_id"] in verified_reviews):
+            continue
+        try:
+            read_review_claim(repo_path, repository, pr, head, base, authors, trusted_reviewers,
+                              int(row["review_id"]), row["verdict"])
+        except (ForgeReadError, PatchIdentityError) as exc:
+            result["reasons"].append(f"event {row['event_id']}: cannot reconcile review: {exc}")
+        except (StoreError, OSError, ValueError, TypeError):
+            continue
+        else:
+            result["reasons"].append(f"event {row['event_id']}: authenticated review requires a verified ledger receipt")
     if result["reasons"]:
         result["reconciliation_required"] = True
         return result
