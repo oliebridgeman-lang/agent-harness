@@ -70,6 +70,74 @@ host only. Unverified hosts have no support claim. The separate pinned Skills
 CLI installation and integration checks still require `npm ci --ignore-scripts`
 and `npm run test:skills` in the approved temporary environment.
 
+### Run on each host
+
+Use a clean checkout of the same revision on each host. Put Python 3.10 or
+newer, Git, Node 22.20 or newer, and npm on `PATH`. Check their versions with
+`python --version` or `python3 --version`, `git --version`,
+`node --version`, and `npm --version`. Keep each report outside the
+checkout and retain its exit status.
+
+In PowerShell on Windows, run the following from the repository root.
+
+```powershell
+$reportDir = Join-Path ([IO.Path]::GetTempPath()) ("harness-assurance-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $reportDir | Out-Null
+$report = Join-Path $reportDir "windows.json"
+python scripts/run_tests.py --report $report > $null
+$runExit = $LASTEXITCODE
+python scripts/run_tests.py --verify-report $report
+Write-Output "Run exit: $runExit"
+```
+
+On Linux and macOS, run the following in a shell from the repository root.
+
+```sh
+report_dir="$(mktemp -d "${TMPDIR:-/tmp}/harness-assurance.XXXXXXXX")"
+report="$report_dir/$(uname -s).json"
+python3 scripts/run_tests.py --report "$report" > /dev/null
+run_exit=$?
+python3 scripts/run_tests.py --verify-report "$report"
+printf 'Run exit: %s\n' "$run_exit"
+```
+
+The runner also prints the report if you omit the output redirection. Report
+verification returns a nonzero exit when the full claim is unavailable.
+Keep reports separate by OS, revision, and test volume. Do not combine
+targeted reports into a verified full receipt.
+
+For the separate Skills CLI check, run `npm ci --ignore-scripts` and
+`npm run test:skills` when project-local dependency installation is
+authorized. The installation can require network access. Run it in an
+approved environment with the pinned lockfile.
+
+### Check filesystem capabilities
+
+The tests create disposable fixtures under Python's temporary directory.
+Check the selected location with
+`python -c "import tempfile; print(tempfile.gettempdir())"` or use
+`python3` on Linux and macOS. To test another existing volume, set
+`TMPDIR` for the test process to a writable directory on that volume.
+On Windows, `fsutil file queryCaseSensitiveInfo <directory>` reports the
+directory's case-sensitive attribute when available. Check the fixture
+directory's behavior through the tests as well.
+
+The alias test requires a case-insensitive directory. The distinct-worktree
+test requires a case-sensitive directory. File and directory symlinks require
+the host's existing symlink permissions. Junctions and hardlinks have separate
+capabilities. Record each skip as blocked when its capability is unavailable.
+The current runner treats either complementary case test's skip as blocked,
+so a single temporary directory cannot establish both results.
+
+To inspect the path tests on any host, run
+`python -m unittest discover -s scripts/tests -p test_acceptance.py -v`
+or use `python3` on Linux and macOS. A zero unittest exit can include skips.
+On Windows, Git's submodule helper can fail with `0xC0000022` in a
+restricted environment. Record that failure separately and, if authorized,
+repeat the local fixture in a native terminal. The runner stops only the
+direct process on timeout, so use an isolated environment for process-lifetime
+checks.
+
 ## Operating system support
 
 This table covers the main skill scripts whose behaviour or test evidence differs by operating system. "Run" means a run is recorded on this fork. "Not run" means none is recorded. "Unknown" means the behaviour has not been established. GitHub Actions has not run on this fork.
