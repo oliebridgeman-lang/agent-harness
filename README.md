@@ -4,6 +4,10 @@ Portable agent skills, scripts, and conventions maintained across projects.
 Public skills are adapted deliberately, with sources and revisions tracked in [the registry](registry/skills.json).
 Project-specific instructions stay in their projects.
 
+**AH-6.8 · Separate review snapshot · 23 December 2026**
+
+Run deterministic preflight before a bounded policy-authorised review. Recheck inputs after transport and after repair. 28 focused tests passed in the implementation worktree. Independent re-review and full validation remain open. [Current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md)
+
 **Engineering assurance** · [Branch purposes and next steps](.scratch/issues/ASSURANCE-BRANCHES.md) · [11 prioritised engineering tickets](.scratch/issues/ASSURANCE.md) · [Review handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-handover/.scratch/issues/ASSURANCE-HANDOVER.md)
 
 ## Install skills

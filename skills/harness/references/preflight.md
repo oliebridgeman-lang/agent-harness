@@ -82,4 +82,8 @@ The report includes `status`, `scope`, `binding`, `paths`, `selectionReasons`, o
 
 `binding_matches(report, policy_raw, policy_sha256, snapshot, allowed_checks, repo_root)` compares a report to freshly collected inputs without running checks. The binding includes the normalized changes, policy digest, repository and checkout identity, environment, dependencies, permissions and resolved tool identities. Reordering or duplicating identical changes has no effect. A changed head, base, tree, policy, environment or required dependency invalidates the binding.
 
+`preflight` and `binding_matches` also accept `full_suite=True`. This selects the approved full suite even when the change list is empty. The binding includes the selection mode. An absent full suite holds. The command supports the same selection with `--full-suite`.
+
 The binding is an input comparison. It does not authenticate a report, prove that the host collected truthful inputs, or authorize an action. A consumer must establish report provenance and recheck current evidence at its own action boundary. The host must also detect checkout changes during a run and discard the report when the snapshot no longer describes the checkout.
+
+The [bounded review adapter](escalation.md) runs preflight itself and can ask one separately authorised question.

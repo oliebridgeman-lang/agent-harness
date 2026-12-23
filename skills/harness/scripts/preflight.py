@@ -298,13 +298,17 @@ def reason(code, detail, **identity):
     return {"code": code, "detail": detail, **identity}
 
 
-def prepare(policy_raw, policy_sha256, snapshot, allowed_checks, repo_root):
+def prepare(policy_raw, policy_sha256, snapshot, allowed_checks, repo_root, *, full_suite=False):
     policy = load_policy(policy_raw, policy_sha256)
     snapshot = load_snapshot(snapshot)
+    require(type(full_suite) is bool, "invalid full suite selection")
     require(strings(allowed_checks, identifier, empty=True), "invalid check permissions")
     root = Path(repo_root).resolve(strict=True)
     require(root.is_dir(), "repository root unavailable")
     paths, fallback, ids, questions = select(policy, snapshot["changes"])
+    if full_suite:
+        ids = [check["id"] for check in policy["checks"] if check["id"] in policy["full"]]
+        fallback = sorted(set(fallback) | {"requested-full-suite"})
     holds = []
     if not ids:
         holds.append(reason("coverage", "No approved complete check set covers this change"))
@@ -330,6 +334,7 @@ def prepare(policy_raw, policy_sha256, snapshot, allowed_checks, repo_root):
         except Invalid as exc:
             holds.append(reason("check-file", str(exc)))
     binding = sha256(canonical({"policy": policy_sha256, "snapshot": snapshot,
+                                "fullSuite": full_suite,
                                 "platform": sys.platform, "python": sys.version,
                                 "childEnvironment": child_environment(),
                                 "allowedChecks": sorted(allowed_checks),
@@ -338,14 +343,15 @@ def prepare(policy_raw, policy_sha256, snapshot, allowed_checks, repo_root):
     return policy, root, paths, fallback, ids, questions, holds, tools, binding
 
 
-def preflight(policy_raw, policy_sha256, snapshot, allowed_checks, repo_root, *, runner=_run_command):
+def preflight(policy_raw, policy_sha256, snapshot, allowed_checks, repo_root, *, runner=_run_command,
+              full_suite=False):
     """Return a local report. Inputs and permission must come from a trusted caller."""
     report = {"version": 1, "status": "HOLD", "scope": None, "binding": None,
               "paths": [], "selectionReasons": [], "checkIds": [], "checks": [],
               "questions": [], "reasons": []}
     try:
         (policy, root, paths, fallback, ids, questions, holds, tools, binding) = prepare(
-            policy_raw, policy_sha256, snapshot, allowed_checks, repo_root)
+            policy_raw, policy_sha256, snapshot, allowed_checks, repo_root, full_suite=full_suite)
     except (Invalid, OSError, TypeError, ValueError) as exc:
         report["reasons"].append(reason("input", str(exc)))
         return report
@@ -400,11 +406,11 @@ def preflight(policy_raw, policy_sha256, snapshot, allowed_checks, repo_root, *,
     return report
 
 
-def binding_matches(report, policy_raw, policy_sha256, snapshot, allowed_checks, repo_root):
+def binding_matches(report, policy_raw, policy_sha256, snapshot, allowed_checks, repo_root, *, full_suite=False):
     """Compare current inputs only. The caller must authenticate the report separately."""
     try:
         (_, _, _, _, ids, _, holds, _, binding) = prepare(
-            policy_raw, policy_sha256, snapshot, allowed_checks, repo_root)
+            policy_raw, policy_sha256, snapshot, allowed_checks, repo_root, full_suite=full_suite)
         return (not holds and type(report) is dict and report.get("binding") == binding
                 and report.get("checkIds") == ids)
     except (Invalid, OSError, TypeError, ValueError):
@@ -419,13 +425,14 @@ def main(argv=None):
     parser.add_argument("--snapshot-sha256", required=True)
     parser.add_argument("--repo", required=True, type=Path)
     parser.add_argument("--allow-check", action="append", default=[])
+    parser.add_argument("--full-suite", action="store_true")
     args = parser.parse_args(argv)
     try:
         raw = args.snapshot.read_bytes()
         require(digest(args.snapshot_sha256) and sha256(raw) == args.snapshot_sha256,
                 "trusted snapshot digest missing or mismatched")
         report = preflight(args.policy.read_bytes(), args.policy_sha256, parse_json(raw),
-                           args.allow_check, args.repo)
+                           args.allow_check, args.repo, full_suite=args.full_suite)
     except (OSError, Invalid) as exc:
         report = {"version": 1, "status": "HOLD", "reasons": [reason("input", str(exc))]}
     print(json.dumps(report, sort_keys=True, indent=2))
