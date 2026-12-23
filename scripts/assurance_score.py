@@ -11,6 +11,11 @@ import re
 import sys
 
 USAGE_FIELDS = ("modelCalls", "inputTokens", "outputTokens", "cachedTokens", "priceUsd")
+LEGACY_RECEIPT_FIELDS = set(USAGE_FIELDS) | {
+    "trialId", "case", "arm", "repeat", "attempt", "fixtureRevision", "comparatorVersion",
+    "accepted", "falseReady", "criticalFalsePass", "missedDefects", "unnecessaryHolds",
+    "elapsedSeconds", "humanMinutes",
+}
 
 
 def require(condition, message):
@@ -59,7 +64,8 @@ def validate_usage(usage):
 
 
 def validate_policy(policy):
-    require(isinstance(policy, dict) and policy.get("version") == 1, "unsupported policy version")
+    require(isinstance(policy, dict) and type(policy.get("version")) is int and policy["version"] == 1,
+            "unsupported policy version")
     require(policy.get("mode") == "synthetic", "only synthetic decisions are supported")
     require(policy.get("protocol") == "offline-v1", "unsupported protocol")
     require(names(policy.get("requiredCases")), "required cases must be unique and nonempty")
@@ -168,6 +174,18 @@ def score(policy, plan, receipts):
     return {"inputRevision": digest({"policy": policy, "plan": plan, "receipts": receipts}), "arms": result}
 
 
+def migrate_v1(policy, plan, receipts):
+    """Convert the original offline-v1 receipt shape without assuming delegated usage."""
+    validate_policy(policy)
+    require(isinstance(receipts, list) and receipts and all(
+        isinstance(row, dict) and set(row) == LEGACY_RECEIPT_FIELDS for row in receipts
+    ), "expected original offline-v1 receipts without delegatedUsage")
+    migrated = {"policy": policy, "plan": plan,
+                "receipts": [dict(row, delegatedUsage=None) for row in receipts]}
+    score(**migrated)
+    return migrated
+
+
 def decide(policy, plan, receipts):
     report = score(policy, plan, receipts)
     baseline, candidate = (report["arms"][arm] for arm in ("baseline", "candidate"))
@@ -229,10 +247,18 @@ def decide(policy, plan, receipts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="JSON containing policy, plan and receipts")
+    parser.add_argument("--migrate-v1", action="store_true",
+                        help="score original offline-v1 receipts with unknown delegated usage")
     args = parser.parse_args()
     try:
         data = read_json(args.input)
-        report = decide(data["policy"], data["plan"], data["receipts"])
+        inputs = {key: data[key] for key in ("policy", "plan", "receipts")}
+        if args.migrate_v1:
+            source_revision = digest(inputs)
+            inputs = migrate_v1(**inputs)
+        report = decide(**inputs)
+        if args.migrate_v1:
+            report["migration"] = {"sourceProtocol": "offline-v1", "sourceInputRevision": source_revision}
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f"invalid assurance input: {exc}", file=sys.stderr)
         return 2

@@ -17,6 +17,7 @@ import assurance_corpus as corpus
 import assurance_score as scoring
 
 DATA = SCRIPTS.parent / "evaluations/assurance/scoring"
+LEGACY = Path(__file__).resolve().parent / "fixtures/assurance-worked-v1-legacy.json"
 
 
 class AssuranceScoreTests(unittest.TestCase):
@@ -152,6 +153,64 @@ class AssuranceScoreTests(unittest.TestCase):
         self.candidate()[0]["delegatedUsage"].update(inputTokens=1, cachedTokens=2)
         with self.assertRaises(ValueError):
             self.decide()
+
+    def test_original_v1_receipts_require_explicit_migration(self):
+        original = scoring.read_json(LEGACY)
+        source = copy.deepcopy(original)
+        revision = "8b83c84191fcf1b054da258ab55bcf65b0ad0a3050ef8ccdf42d93633edd8ddb"
+        self.assertEqual(scoring.digest(original), revision)
+        with self.assertRaises(ValueError):
+            scoring.decide(**original)
+        migrated = scoring.migrate_v1(**original)
+        self.assertEqual(original, source)
+        self.assertTrue(all(row["delegatedUsage"] is None for row in migrated["receipts"]))
+        report = scoring.decide(**migrated)
+        candidate = report["arms"]["candidate"]
+        self.assertEqual((candidate["attempts"], candidate["acceptedTasks"], candidate["firstPassTasks"]), (3, 1, 0))
+        for field in ("modelCalls", "totalTokens", "tokensPerAcceptedTask", "priceUsd", "usdPerAcceptedTask"):
+            self.assertIsNone(candidate[field])
+        self.assertEqual(report["disposition"], "INCONCLUSIVE")
+        self.assertIn("MISSING_MEASUREMENTS", report["reasonIds"])
+        self.assertIsNone(report["tokenSavings"])
+        self.assertIsNone(report["priceSavings"])
+        command = [sys.executable, str(SCRIPTS / "assurance_score.py"), str(LEGACY)]
+        strict = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(strict.returncode, 2)
+        run = subprocess.run(command + ["--migrate-v1"], capture_output=True, text=True, check=True)
+        cli_report = json.loads(run.stdout)
+        self.assertEqual(cli_report.pop("migration"), {"sourceProtocol": "offline-v1", "sourceInputRevision": revision})
+        self.assertEqual(cli_report, report)
+
+    def test_legacy_migration_rejects_corrupt_or_mixed_receipts(self):
+        original = scoring.read_json(LEGACY)
+        for change in ("mixed", "extra", "missing", "duplicate", "revision", "negative", "cache", "version"):
+            with self.subTest(change=change):
+                data = copy.deepcopy(original)
+                row = data["receipts"][0]
+                if change == "mixed":
+                    row["delegatedUsage"] = None
+                elif change == "extra":
+                    row["delegatedUsag"] = {}
+                elif change == "missing":
+                    del row["inputTokens"]
+                elif change == "duplicate":
+                    data["receipts"].append(copy.deepcopy(row))
+                elif change == "revision":
+                    row["fixtureRevision"] = "wrong"
+                elif change == "negative":
+                    row["modelCalls"] = -1
+                elif change == "cache":
+                    row["cachedTokens"] = row["inputTokens"] + 1
+                else:
+                    data["policy"]["version"] = True
+                with self.assertRaises(ValueError):
+                    scoring.migrate_v1(**data)
+        priced = copy.deepcopy(original)
+        for row in priced["receipts"]:
+            row["priceUsd"] = 1
+        report = scoring.decide(**scoring.migrate_v1(**priced))
+        self.assertIsNone(report["priceSavings"])
+        self.assertIsNone(report["arms"]["baseline"]["priceUsd"])
 
     def test_zero_success_and_quality_loss_do_not_claim_savings(self):
         for row in self.candidate():
