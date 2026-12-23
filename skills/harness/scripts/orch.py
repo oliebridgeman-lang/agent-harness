@@ -583,20 +583,21 @@ def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_p
         for row, submitted in valid.values()}
     for row in rows:
         if (not same_repository(row["repository"], repository) or row["base"] != base or row["reviewer_id"]
-                or not row["review_id"] or row["review_claim"] == '{"untrusted":true}'):
+                or not row["review_id"]):
             continue
         try:
             saved_claim = json.loads(row["review_claim"]) if row["review_claim"] else None
-            if saved_claim and saved_claim not in ({"unverified": True}, {"not_found": True}) and row["authors"] != json.dumps(sorted(authors), separators=(",", ":")):
+            if saved_claim and saved_claim not in ({"unverified": True}, {"not_found": True}, {"untrusted": True}) and row["authors"] != json.dumps(sorted(authors), separators=(",", ":")):
                 raise PatchIdentityError("recorded review author policy differs from the current policy")
             claim = read_review_claim(repo_path, repository, pr, head, base, authors, trusted_reviewers,
                                       int(row["review_id"]))
-            if saved_claim and saved_claim not in ({"unverified": True}, {"not_found": True}) and claim != saved_claim:
+            if saved_claim and saved_claim not in ({"unverified": True}, {"not_found": True}, {"untrusted": True}) and claim != saved_claim:
                 raise PatchIdentityError("authenticated review changed since recording")
         except (ForgeReadError, PatchIdentityError) as exc:
             result["reasons"].append(f"event {row['event_id']}: cannot reconcile review: {exc}")
         except (StoreError, OSError, ValueError, TypeError) as exc:
-            if not (row["review_claim"] == '{"not_found":true}' and isinstance(exc, ForgeNotFound)):
+            if not ((row["review_claim"] == '{"not_found":true}' and isinstance(exc, ForgeNotFound)) or
+                    (row["review_claim"] == '{"untrusted":true}' and isinstance(exc, UntrustedReview))):
                 result["reasons"].append(f"event {row['event_id']}: recorded review cannot be revalidated: {exc}")
         else:
             if verified_reviews.get(row["review_id"]) != claim:

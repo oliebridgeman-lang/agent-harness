@@ -940,6 +940,28 @@ for process in launched:
                 self.assertEqual(receipt["authority"], "informational")
                 self.assertEqual(self.trusted_pickup()["units"][0]["replacement_packet"]["ledger_decision"]["status"], "PASS")
 
+    def test_review_becoming_trusted_requires_explicit_recording(self):
+        self.review("unit-test-verified", supersedes=[])
+        failed = self.review("verifier-failed", supersedes=[])
+        rows = orch.read_ledger(self.store)
+        orch.write_table(self.store / "ledger.tsv", orch.LEDGER_FIELDS, rows[:1])
+        self.reviews[int(failed["review_id"])]["user"] = {"id": 99, "login": "outsider"}
+        args = ("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", failed["evidence"],
+                "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                "--review-id", failed["review_id"], *self.policy())
+        self.assertEqual(self.call(*args)["authority"], "informational")
+
+        def decide(trusted):
+            with patch.object(orch, "gh_json", side_effect=self.fake_forge):
+                return orch.ledger_decision(self.store, "fixture/repo", 10, "a" * 40, "b" * 40,
+                                            trusted, self.root, {1})
+
+        self.assertEqual(decide({2})["status"], "PASS")
+        self.assertEqual(decide({2, 99})["status"], "HOLD")
+        self.assertEqual(decide({2})["status"], "PASS")
+        self.assertEqual(self.call(*args, "--trusted-reviewer", "99")["authority"], "authenticated-review")
+        self.assertEqual(decide({2, 99})["verdict"], "RECONCILE")
+
     def test_repository_case_does_not_hide_independent_failure(self):
         self.call("unit", "set", "u1", "--state", "done")
         failure = self.review("verifier-failed", repository="Fixture/Repo", supersedes=[])
