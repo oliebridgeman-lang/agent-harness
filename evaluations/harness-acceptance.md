@@ -20,6 +20,18 @@ For a review-fix evaluation, retain a failing run, append its actual head and re
 
 The checker cannot discover undeclared cases or authenticate a misleading project probe. Independent reviewers must inspect those claims.
 
+## Prove a behavioral fix
+
+For a behavioral claim, have an independent reviewer approve the assertion, expected failure, adjacent cases and policy digest. Add the [behavioral proof gate](../skills/harness/references/acceptance-record.md#behavioral-fix-proof) to the committed manifest and link it to the claimed scenario. The gate runs only the pinned cases against the negative control and the fix. Keep its receipt in the acceptance store.
+
+Run the worked example and its negative controls from the repository root.
+
+```sh
+python -m unittest scripts.tests.test_regression_proof -v
+```
+
+The late-verdict assertion fails on the historical source and passes on the fixed source. The controls cover an ineffective feature mutation, an always-green assertion, a wrong failure, missing cases and tools, changed expectations, altered evidence, an alternating probe and required surfaces. The example requires the pinned commits in local Git history. A HOLD needs the missing evidence or an actual-surface gate before review can proceed.
+
 ## Verify hourly audit receipts
 
 Run the disposable registration lifecycle against the actual CLI.

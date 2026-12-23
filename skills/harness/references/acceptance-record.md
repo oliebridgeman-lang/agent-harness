@@ -125,3 +125,35 @@ The runner publishes the latest-run pointer before any commands. A failed or int
 The store is owner-controlled evidence, not adversarial attestation. Deleting the whole store loses its history. Preserve the store and use one owner for the acceptance record.
 
 Passing preflight permits a full independent review to start. It never replaces the independent verdict, applicable live proof, or current-head CI required for merge.
+
+## Behavioral fix proof
+
+For a behavioral claim, add an optional gate that runs `scripts/regression_proof.py` from the trusted Harness package. The gate runs one pinned assertion set against the negative control and the fixed source, twice each. It requires the named assertion to fail with the exact reviewed reason on the control and every case to pass on the fix. Adjacent cases must also pass on the control. It records the actual commands, commit IDs, case outcomes and captured output in the receipt. It does not run the full suite on both revisions.
+
+The [late-verdict policy](../../../scripts/fixtures/regression_proof/late_verdict.json) and [assertions](../../../scripts/fixtures/regression_proof/late_verdict.py) are a worked example. After an independent reviewer has approved the policy and assertion digest, run from the repository root, using an output path outside the checkout:
+
+```sh
+python scripts/regression_proof.py run --policy scripts/fixtures/regression_proof/late_verdict.json --policy-sha256 6cf1cf45bbda1cee7af79a2f3d01f0d5193327bf598e83a61f32a129d82f6e11 --receipt <external-receipt.json>
+```
+
+The policy hash is an input to the trusted runner. Obtain it from the independent review record, not from an unreviewed proposed policy. The hash covers text with CRLF converted to LF. Changing the policy, its assertion, the expected failure or the required case inventory requires independent review and a new run. The assertion hash uses the same line-ending rule. The fixed source must match both the pinned commit and the current checkout, and the fixed commit must be an ancestor of the current head. The base and fixed commits must be available locally.
+
+An acceptance manifest can declare this gate and reference it from the claimed scenario's `verification.gateIds`.
+
+```json
+{
+  "id": "late-verdict-proof",
+  "argv": ["python", "scripts/regression_proof.py", "run", "--policy", "scripts/fixtures/regression_proof/late_verdict.json", "--policy-sha256", "6cf1cf45bbda1cee7af79a2f3d01f0d5193327bf598e83a61f32a129d82f6e11", "--receipt", "{run}/late-verdict-proof.json"],
+  "timeoutMs": 120000,
+  "predicate": {"exitCode": 0, "jsonEquals": {"decision": "PASS"}},
+  "artifacts": ["{run}/late-verdict-proof.json"]
+}
+```
+
+Use the project's approved Python executable and the actual trusted package path when they differ. `PASS` exits 0, an observed invalid proof exits 1, and missing or inconclusive evidence exits 2. The acceptance runner treats either nonzero result as not ready. Keep receipts in the external acceptance store because commands and output may contain local paths or sensitive data.
+
+For a new feature, use `mode: "feature"` and pin a distinct `mutant` commit that breaks the declared behavior. Pin the base and fixed commits as well. The positive and negative assertions run on the fixed and mutant source. A missing API on the base supplies no proof. Use `surface: "cli"` only when the pinned assertions call `subject.run_cli([...])` and assert on the captured result. Required CLI runs with no such call hold. A required `ui` surface holds because this runner has no UI driver. Use a separately approved actual-surface gate for that proof. The example uses `surface: "unit"`.
+
+The helper executes the pinned Python source as a single module in a temporary directory. It is intended for trusted, self-contained code and assertions. It does not supply project dependencies, authenticate reviewers or sandbox the code. Missing tools, skipped cases, inconsistent repeats and unavailable commits hold. The temporary fixture can use `REGRESSION_STATE_DIR` to detect alternating behavior. Two consistent attempts provide limited evidence and cannot rule out intermittent failure.
+
+To recheck a retained receipt, use `check` with the same policy and `--receipt-sha256 <trusted-receipt-sha256>`. The receipt hash covers its exact bytes and must come from the trusted acceptance record. The helper verifies the hash and repeats the proof. Changing an artifact or expectation invalidates the old result. This local receipt is owner-controlled evidence and does not establish independent review or permission to land.

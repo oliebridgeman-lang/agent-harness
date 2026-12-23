@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "mode": "fix",
+  "surface": "unit",
+  "assertion": "scripts/fixtures/regression_proof/late_verdict.py",
+  "assertionSha256": "5d89c0aa948d4b79a5f74036aafc076b8f2b8cf4d3792f7f056aedf5983dff74",
+  "source": "skills/harness/scripts/orch.py",
+  "base": "4bf5d42880bbe2ea2a85f14b20c8d2049af81069",
+  "fixed": "06f7ca81ecbc1abc9a761e1f4204ebc4ea264d33",
+  "cases": [
+    "LateVerdict.test_late_worker_pass",
+    "LateVerdict.test_reverse_arrival",
+    "LateVerdict.test_different_head"
+  ],
+  "focus": "LateVerdict.test_late_worker_pass",
+  "failure": "late worker pass replaced independent failure"
+}
