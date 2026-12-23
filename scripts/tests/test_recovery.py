@@ -78,6 +78,8 @@ class RecoveryTests(unittest.TestCase):
             if [part.casefold() for part in parts[:4]] == ["repos", "fixture", "repo", "pulls"] and len(parts) >= 5:
                 if len(parts) == 7 and parts[5] == "reviews" and int(parts[6]) in self.reviews:
                     return self.reviews[int(parts[6])].copy()
+                if len(parts) == 7 and parts[5] == "reviews":
+                    raise orch.ForgeNotFound("fixture review not found")
                 rows = json.loads(self.forge_file.read_text())
                 row = rows.get(parts[4])
                 if len(parts) == 5 and isinstance(row, dict):
@@ -844,6 +846,76 @@ for process in launched:
 
         with patch.object(orch, "gh_json", side_effect=moved_patch):
             self.assertEqual(decide()["status"], "HOLD")
+
+    def test_recorded_authenticated_claim_cannot_disappear_or_change(self):
+        self.review("unit-test-verified", supersedes=[])
+        failed = self.review("verifier-failed", supersedes=[])
+        rows = orch.read_ledger(self.store)
+        orch.write_table(self.store / "ledger.tsv", orch.LEDGER_FIELDS, rows[:1])
+        evidence = self.store / failed["evidence"]
+        contents = evidence.read_bytes()
+        evidence.unlink()
+
+        def record(verdict):
+            return self.call("ledger", "record", "10", "a" * 40, verdict, "--evidence", failed["evidence"],
+                             "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                             "--review-id", failed["review_id"], *self.policy())
+
+        def decide(forge=None):
+            with patch.object(orch, "gh_json", side_effect=forge or self.fake_forge):
+                return orch.ledger_decision(self.store, "fixture/repo", 10, "a" * 40, "b" * 40, {2}, self.root, {1})
+
+        self.assertEqual(record("verifier-failed")["authority"], "informational")
+        evidence.write_bytes(contents)
+        self.assertEqual(record("unit-test-verified")["authority"], "informational")
+        self.assertEqual(decide()["status"], "HOLD")
+        review_id = int(failed["review_id"])
+        original = self.reviews[review_id].copy()
+        for change in ({"state": "DISMISSED"}, {"body": "edited"}, {"state": "APPROVED"}):
+            with self.subTest(change=change):
+                self.reviews[review_id] = {**original, **change}
+                self.assertEqual(decide()["status"], "HOLD")
+        marker, body = original["body"].split("\n", 1)
+        claim = json.loads(body)
+        claim["evidence_sha256"] = "f" * 64
+        self.reviews[review_id] = {**original, "body": marker + "\n" + json.dumps(claim)}
+        self.assertEqual(decide()["status"], "HOLD")
+        self.reviews[review_id] = original
+
+        def missing(arguments, repo):
+            if arguments == ["api", f"repos/fixture/repo/pulls/10/reviews/{review_id}"]:
+                raise orch.StoreError("review not found")
+            return self.fake_forge(arguments, repo)
+
+        self.assertEqual(decide(missing)["status"], "HOLD")
+        ledger_path = self.store / "ledger.tsv"
+        current = ledger_path.read_bytes()
+        previous = orch.read_ledger(self.store)
+        for row in previous:
+            row["review_claim"] = ""
+            row["event_id"] = orch.event_identity(row)
+        orch.write_table(ledger_path, orch.PREVIOUS_LEDGER_FIELDS, previous)
+        self.assertEqual(decide(missing)["status"], "HOLD")
+        ledger_path.write_bytes(current)
+        self.assertEqual(record("verifier-failed")["authority"], "authenticated-review")
+        self.assertEqual(decide()["verdict"], "RECONCILE")
+
+    def test_unverified_forge_attempt_requires_explicit_recording(self):
+        self.review("unit-test-verified", supersedes=[])
+        failed = self.review("verifier-failed", supersedes=[])
+        rows = orch.read_ledger(self.store)
+        orch.write_table(self.store / "ledger.tsv", orch.LEDGER_FIELDS, rows[:1])
+        args = ("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", failed["evidence"],
+                "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                "--review-id", failed["review_id"], *self.policy())
+        with patch.object(orch, "read_review_claim", side_effect=orch.ForgeReadError("fixture offline")):
+            self.assertEqual(self.call(*args)["authority"], "informational")
+        review = self.reviews.pop(int(failed["review_id"]))
+        self.assertEqual(self.trusted_pickup()["units"][0]["replacement_packet"]["ledger_decision"]["status"], "HOLD")
+        self.reviews[int(failed["review_id"])] = review
+        self.assertEqual(self.trusted_pickup()["units"][0]["replacement_packet"]["ledger_decision"]["status"], "HOLD")
+        self.assertEqual(self.call(*args)["authority"], "authenticated-review")
+        self.assertEqual(self.trusted_pickup()["units"][0]["verification"], "RECONCILE")
 
     def test_repository_case_does_not_hide_independent_failure(self):
         self.call("unit", "set", "u1", "--state", "done")

@@ -80,6 +80,10 @@ unavailable, the informational row is retained. When the forge confirms that
 review, the decision holds until the coordinator records it again with verified
 evidence. An unrelated or untrusted review cannot establish a verdict. An
 unavailable forge read also holds reconciliation of a scoped review.
+The ledger retains authenticated claim metadata even when the submitted label
+or evidence is wrong. A changed, dismissed or missing review holds the decision.
+Correct the label and evidence and record the review again. Older scoped rows
+without retained claim metadata also hold when their review cannot be verified.
 
 The allowlist, author list, checkout, `gh` executable and authenticated forge are coordinator-controlled trust inputs. A writable store cannot authenticate its writer or prevent someone with filesystem access from deleting history. Keep it under the coordinator's exclusive control. These checks establish review provenance and artifact binding. They do not run tests, establish the adequacy of the evidence, grant merge authority, or replace current CI and target-policy checks. Ordinary records and checks without explicit trusted policy do not contact the forge.
 
