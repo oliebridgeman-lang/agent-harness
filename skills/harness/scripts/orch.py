@@ -49,6 +49,10 @@ class ForgeNotFound(StoreError):
     pass
 
 
+class UntrustedReview(StoreError):
+    pass
+
+
 class PatchIdentityError(StoreError):
     pass
 
@@ -495,11 +499,19 @@ def read_review_claim(repo_path, repository, pr, head, base, authors, trusted, r
     try:
         reviewer = review["user"]["id"]
         login = review["user"]["login"]
-        submitted = datetime.fromisoformat(review["submitted_at"].replace("Z", "+00:00"))
+        if type(review["id"]) is not int or review["id"] != review_id or type(reviewer) is not int or reviewer < 1:
+            raise StoreError("forge returned an incomplete review identity")
+        if reviewer not in trusted or reviewer in authors:
+            raise UntrustedReview("review author is outside the independent reviewer policy")
+        if oid(review.get("commit_id")) and review["commit_id"] != head:
+            raise UntrustedReview("review belongs to a different head")
         body = review["body"]
         marker = "<!-- harness-verdict-v1 -->\n"
-        if not isinstance(body, str) or not body.startswith(marker):
-            raise StoreError("review lacks the Harness verdict attestation")
+        if body is None or isinstance(body, str) and not body.startswith(marker):
+            raise UntrustedReview("review lacks the Harness verdict attestation")
+        if not isinstance(body, str):
+            raise StoreError("forge returned an incomplete review body")
+        submitted = datetime.fromisoformat(review["submitted_at"].replace("Z", "+00:00"))
         claim = json.loads(body[len(marker):], object_pairs_hook=unique_json_object)
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise StoreError("forge returned a malformed review attestation") from exc
@@ -511,9 +523,14 @@ def read_review_claim(repo_path, repository, pr, head, base, authors, trusted, r
               "type-check-only": "COMMENTED"}
     if not isinstance(actual_verdict, str) or actual_verdict not in states:
         raise StoreError("review attestation has an invalid verdict")
-    if (type(review.get("id")) is not int or review["id"] != review_id or review.get("commit_id") != head
-            or review.get("state") != states[actual_verdict] or type(reviewer) is not int
-            or reviewer not in trusted or reviewer in authors or not isinstance(login, str) or not login
+    if (type(claim["schema_version"]) is int and claim["schema_version"] == 1
+            and type(claim["pr"]) is int and claim["pr"] > 0 and isinstance(claim["repository"], str)
+            and re.fullmatch(r"[\w.-]+/[\w.-]+", claim["repository"]) and oid(claim["head"]) and oid(claim["base"])
+            and (claim["pr"] != pr or not same_repository(claim["repository"], repository)
+                 or claim["head"] != head or claim["base"] != base)):
+        raise UntrustedReview("review attestation belongs to a different patch")
+    if (review.get("commit_id") != head or review.get("state") != states[actual_verdict]
+            or not isinstance(login, str) or not login
             or submitted.utcoffset() is None or submitted.timestamp() > time.time()):
         raise StoreError("review identity, independence, state or submission time is invalid")
     digest = claim["evidence_sha256"]
@@ -566,20 +583,20 @@ def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_p
         for row, submitted in valid.values()}
     for row in rows:
         if (not same_repository(row["repository"], repository) or row["base"] != base or row["reviewer_id"]
-                or not row["review_id"]):
+                or not row["review_id"] or row["review_claim"] == '{"untrusted":true}'):
             continue
         try:
             saved_claim = json.loads(row["review_claim"]) if row["review_claim"] else None
-            if saved_claim and saved_claim not in ({"unverified": True}, {"untrusted": True}) and row["authors"] != json.dumps(sorted(authors), separators=(",", ":")):
+            if saved_claim and saved_claim not in ({"unverified": True}, {"not_found": True}) and row["authors"] != json.dumps(sorted(authors), separators=(",", ":")):
                 raise PatchIdentityError("recorded review author policy differs from the current policy")
             claim = read_review_claim(repo_path, repository, pr, head, base, authors, trusted_reviewers,
                                       int(row["review_id"]))
-            if saved_claim and saved_claim not in ({"unverified": True}, {"untrusted": True}) and claim != saved_claim:
+            if saved_claim and saved_claim not in ({"unverified": True}, {"not_found": True}) and claim != saved_claim:
                 raise PatchIdentityError("authenticated review changed since recording")
         except (ForgeReadError, PatchIdentityError) as exc:
             result["reasons"].append(f"event {row['event_id']}: cannot reconcile review: {exc}")
         except (StoreError, OSError, ValueError, TypeError) as exc:
-            if not (row["review_claim"] == '{"untrusted":true}' and isinstance(exc, ForgeNotFound)):
+            if not (row["review_claim"] == '{"not_found":true}' and isinstance(exc, ForgeNotFound)):
                 result["reasons"].append(f"event {row['event_id']}: recorded review cannot be revalidated: {exc}")
         else:
             if verified_reviews.get(row["review_id"]) != claim:
@@ -685,7 +702,8 @@ def operate(args, store):
                 reason = str(exc)
             except (StoreError, OSError, ValueError, TypeError) as exc:
                 if not value["review_claim"]:
-                    value["review_claim"] = '{"untrusted":true}' if isinstance(exc, ForgeNotFound) else '{"unverified":true}'
+                    value["review_claim"] = ('{"untrusted":true}' if isinstance(exc, UntrustedReview) else
+                                             '{"not_found":true}' if isinstance(exc, ForgeNotFound) else '{"unverified":true}')
                 reason = str(exc)
         value["event_id"] = event_identity(value)
         existing = next((row for row in rows if row["event_id"] == value["event_id"] or (

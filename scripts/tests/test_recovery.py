@@ -917,6 +917,29 @@ for process in launched:
         self.assertEqual(self.call(*args)["authority"], "authenticated-review")
         self.assertEqual(self.trusted_pickup()["units"][0]["verification"], "RECONCILE")
 
+    def test_unrelated_and_untrusted_reviews_do_not_block_a_valid_pass(self):
+        self.review("unit-test-verified", supersedes=[])
+        failed = self.review("verifier-failed", supersedes=[])
+        rows = orch.read_ledger(self.store)
+        orch.write_table(self.store / "ledger.tsv", orch.LEDGER_FIELDS, rows[:1])
+        review_id = int(failed["review_id"])
+        original = self.reviews[review_id].copy()
+        marker, body = original["body"].split("\n", 1)
+        unrelated = json.loads(body)
+        unrelated["base"] = "c" * 40
+        variants = ({"user": {"id": 99, "login": "outsider"}}, {"commit_id": "c" * 40},
+                    {"body": "An ordinary review without a Harness attestation."},
+                    {"body": None, "submitted_at": None},
+                    {"body": marker + "\n" + json.dumps(unrelated)})
+        for change in variants:
+            with self.subTest(change=change):
+                self.reviews[review_id] = {**original, **change}
+                receipt = self.call("ledger", "record", "10", "a" * 40, "verifier-failed", "--evidence", failed["evidence"],
+                                    "--repository", "fixture/repo", "--base", "b" * 40, "--repo", str(self.root),
+                                    "--review-id", failed["review_id"], *self.policy())
+                self.assertEqual(receipt["authority"], "informational")
+                self.assertEqual(self.trusted_pickup()["units"][0]["replacement_packet"]["ledger_decision"]["status"], "PASS")
+
     def test_repository_case_does_not_hide_independent_failure(self):
         self.call("unit", "set", "u1", "--state", "done")
         failure = self.review("verifier-failed", repository="Fixture/Repo", supersedes=[])
