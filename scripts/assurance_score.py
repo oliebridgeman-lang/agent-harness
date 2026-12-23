@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import sys
 
+USAGE_FIELDS = ("modelCalls", "inputTokens", "outputTokens", "cachedTokens", "priceUsd")
+
 
 def require(condition, message):
     if not condition:
@@ -44,6 +46,16 @@ def number(value):
 def names(values):
     return (isinstance(values, list) and bool(values) and
             all(isinstance(v, str) and v.strip() for v in values) and len(set(values)) == len(values))
+
+
+def validate_usage(usage):
+    require(isinstance(usage, dict), "invalid usage")
+    for field in USAGE_FIELDS:
+        value = usage.get(field)
+        valid = number(value) if field == "priceUsd" else integer(value)
+        require(field in usage and (value is None or valid), f"invalid {field}")
+    require(usage["cachedTokens"] is None or usage["inputTokens"] is None or
+            usage["cachedTokens"] <= usage["inputTokens"], "cached tokens exceed input tokens")
 
 
 def validate_policy(policy):
@@ -109,15 +121,16 @@ def score(policy, plan, receipts):
             require(type(row.get(field)) is bool, f"invalid {field}")
         require(not row["criticalFalsePass"] or row["falseReady"], "critical pass must be false readiness")
         require(not row["accepted"] or not row["falseReady"], "false readiness cannot be accepted")
-        for field in ("missedDefects", "unnecessaryHolds", "modelCalls", "inputTokens", "outputTokens", "cachedTokens"):
-            value = row.get(field)
-            require(field in row and (integer(value) or (value is None and field in
-                    ("modelCalls", "inputTokens", "outputTokens", "cachedTokens"))), f"invalid {field}")
-        require(row["cachedTokens"] is None or row["inputTokens"] is None or
-                row["cachedTokens"] <= row["inputTokens"], "cached tokens exceed input tokens")
-        for field in ("elapsedSeconds", "humanMinutes", "priceUsd"):
-            require(field in row and (number(row[field]) or (field == "priceUsd" and row[field] is None)),
-                    f"invalid {field}")
+        for field in ("missedDefects", "unnecessaryHolds"):
+            require(integer(row.get(field)), f"invalid {field}")
+        validate_usage(row)
+        require("delegatedUsage" in row, "delegated usage must be explicit")
+        delegated = row["delegatedUsage"]
+        if delegated is not None:
+            require(isinstance(delegated, dict) and set(delegated) == set(USAGE_FIELDS), "invalid delegated usage")
+            validate_usage(delegated)
+        for field in ("elapsedSeconds", "humanMinutes"):
+            require(number(row.get(field)), f"invalid {field}")
         seen[tid] = row
     require(set(seen) == set(expected), "missing planned receipts")
     result = {}
@@ -134,6 +147,8 @@ def score(policy, plan, receipts):
                            "disagreement": len({r["accepted"] for r in repeats}) > 1}
         def total(field):
             values = [row[field] for row in rows]
+            if field in USAGE_FIELDS:
+                values += [None if row["delegatedUsage"] is None else row["delegatedUsage"][field] for row in rows]
             return None if None in values else sum(values)
 
         inputs, outputs = total("inputTokens"), total("outputTokens")
@@ -179,17 +194,27 @@ def decide(policy, plan, receipts):
     loss = Fraction(baseline["acceptedTasks"] - candidate["acceptedTasks"], n)
     if quality < Fraction(policy["qualityFloor"], 100) or loss > Fraction(policy["maxQualityLoss"], 100):
         reasons.append("QUALITY_LOSS")
-    if baseline["totalTokens"] and not set(reasons) & {"MISSING_MEASUREMENTS", "BASELINE_CRITICAL_FALSE_PASS"}:
-        savings = Fraction(baseline["totalTokens"] - candidate["totalTokens"], baseline["totalTokens"])
+    if not baseline["acceptedTasks"] or not candidate["acceptedTasks"]:
+        reasons.append("ZERO_ACCEPTED_TASKS")
+    comparable = not reasons
+    if comparable:
+        savings = 1 - Fraction(candidate["totalTokens"] * baseline["acceptedTasks"],
+                               baseline["totalTokens"] * candidate["acceptedTasks"])
         if savings < Fraction(policy["minTokenSavings"], 100):
             reasons.append("TOKEN_SAVINGS_TOO_SMALL")
     else:
         savings = None
+    price_savings = None
+    if comparable and baseline["priceUsd"] and candidate["priceUsd"] is not None:
+        price_savings = 1 - (candidate["priceUsd"] / candidate["acceptedTasks"]) / (
+            baseline["priceUsd"] / baseline["acceptedTasks"])
     reasons = list(dict.fromkeys(reasons))
     if "CRITICAL_FALSE_PASS" in reasons:
         disposition = "REJECT"
+    elif "QUALITY_LOSS" in reasons and set(reasons) <= {"QUALITY_LOSS", "ZERO_ACCEPTED_TASKS", "ZERO_BASELINE_TOKENS"}:
+        disposition = "REJECT"
     elif set(reasons) & {"BASELINE_CRITICAL_FALSE_PASS", "MISSING_MEASUREMENTS", "BUDGET_CEILING",
-                         "ZERO_BASELINE_TOKENS", "INSUFFICIENT_PRECISION"}:
+                         "ZERO_BASELINE_TOKENS", "INSUFFICIENT_PRECISION", "ZERO_ACCEPTED_TASKS"}:
         disposition = "INCONCLUSIVE"
     elif reasons:
         disposition = "REJECT"
@@ -197,9 +222,7 @@ def decide(policy, plan, receipts):
         disposition = "ACCEPT"
         reasons = ["FIXED_CORPUS_RULES_MET"]
     report.update(disposition=disposition, reasonIds=reasons,
-                  tokenSavings=None if savings is None else float(savings),
-                  priceSavings=None if baseline["criticalFalsePass"] or not baseline["priceUsd"] or candidate["priceUsd"] is None else
-                  (baseline["priceUsd"] - candidate["priceUsd"]) / baseline["priceUsd"])
+                  tokenSavings=None if savings is None else float(savings), priceSavings=price_savings)
     return report
 
 

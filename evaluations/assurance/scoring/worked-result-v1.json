@@ -94,10 +94,10 @@
     }
   },
   "disposition": "REJECT",
-  "inputRevision": "8b83c84191fcf1b054da258ab55bcf65b0ad0a3050ef8ccdf42d93633edd8ddb",
+  "inputRevision": "99cf3bf67ffe64d625605d24c00d221eef2128bb75f0360c6fb048a841711f11",
   "priceSavings": null,
   "reasonIds": [
     "QUALITY_LOSS"
   ],
-  "tokenSavings": 0.4
+  "tokenSavings": null
 }

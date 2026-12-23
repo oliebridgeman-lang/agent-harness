@@ -82,7 +82,14 @@
       "cachedTokens": 0,
       "elapsedSeconds": 1,
       "humanMinutes": 0,
-      "priceUsd": null
+      "priceUsd": null,
+      "delegatedUsage": {
+        "modelCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cachedTokens": 0,
+        "priceUsd": 0
+      }
     },
     {
       "trialId": "baseline-task-b-1",
@@ -103,7 +110,14 @@
       "cachedTokens": 0,
       "elapsedSeconds": 1,
       "humanMinutes": 0,
-      "priceUsd": null
+      "priceUsd": null,
+      "delegatedUsage": {
+        "modelCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cachedTokens": 0,
+        "priceUsd": 0
+      }
     },
     {
       "trialId": "candidate-task-a-1",
@@ -124,7 +138,14 @@
       "cachedTokens": 0,
       "elapsedSeconds": 1,
       "humanMinutes": 0,
-      "priceUsd": null
+      "priceUsd": null,
+      "delegatedUsage": {
+        "modelCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cachedTokens": 0,
+        "priceUsd": 0
+      }
     },
     {
       "trialId": "candidate-task-b-1",
@@ -145,7 +166,14 @@
       "cachedTokens": 0,
       "elapsedSeconds": 1,
       "humanMinutes": 0,
-      "priceUsd": null
+      "priceUsd": null,
+      "delegatedUsage": {
+        "modelCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cachedTokens": 0,
+        "priceUsd": 0
+      }
     }
   ]
 }

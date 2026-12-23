@@ -71,7 +71,8 @@ def run_native(test_id):
         "import io,json,sys,unittest; "
         "suite=unittest.defaultTestLoader.loadTestsFromName(sys.argv[1]); "
         "r=unittest.TextTestRunner(stream=io.StringIO()).run(suite); "
-        "print(json.dumps({'run':r.testsRun,'skipped':len(r.skipped),'ok':r.wasSuccessful()}))"
+        "print(json.dumps({'run':r.testsRun,'skipped':len(r.skipped),"
+        "'expectedFailures':len(r.expectedFailures),'ok':r.wasSuccessful()}))"
     )
     try:
         run = subprocess.run([sys.executable, "-c", program, test_id],
@@ -82,10 +83,14 @@ def run_native(test_id):
         detail = json.loads(run.stdout)
         require(isinstance(detail, dict) and type(detail.get("ok")) is bool
                 and type(detail.get("run")) is int and detail["run"] >= 0
-                and type(detail.get("skipped")) is int and 0 <= detail["skipped"] <= detail["run"],
+                and type(detail.get("skipped")) is int and 0 <= detail["skipped"] <= detail["run"]
+                and type(detail.get("expectedFailures")) is int
+                and 0 <= detail["expectedFailures"] <= detail["run"] - detail["skipped"],
                 "invalid native result")
         if not detail["ok"]:
             return {"status": "FAIL", "reason": "native-test-failed", "nativeExitCode": 1, "native": detail}
+        if detail["expectedFailures"]:
+            return {"status": "BLOCKED", "reason": "native-test-expected-failure", "nativeExitCode": 1, "native": detail}
         if not detail["run"] or detail["skipped"]:
             reason = "native-test-empty" if not detail["run"] else "native-test-skipped"
             return {"status": "BLOCKED", "reason": reason, "nativeExitCode": 1, "native": detail}
