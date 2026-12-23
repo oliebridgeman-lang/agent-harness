@@ -48,7 +48,7 @@ CHECKS_QUERY = """query Checks($id:ID!,$prId:ID!,$cursor:String) {
     contexts(first:100,after:$cursor) { nodes {
       __typename
       ... on CheckRun { id databaseId name status conclusion detailsUrl
-        isRequired(pullRequestId:$prId) checkSuite { commit { oid } } }
+        isRequired(pullRequestId:$prId) checkSuite { app { databaseId } commit { oid } } }
       ... on StatusContext { id context state targetUrl
         isRequired(pullRequestId:$prId) commit { oid } }
     } PAGE_INFO }
@@ -300,16 +300,19 @@ class Collector:
             for value in self.connection(CHECKS_QUERY, {"id": identity, "prId": before.id}, contexts):
                 kind = field(value, "__typename", str)
                 if kind == "CheckRun":
-                    observed_sha = field(field(field(value, "checkSuite", dict), "commit", dict), "oid", str)
+                    suite = field(value, "checkSuite", dict)
+                    observed_sha = field(field(suite, "commit", dict), "oid", str)
+                    app = suite.get("app")
+                    app_id = app.get("databaseId") if type(app) is dict else None
                     check = {"run_id": field(value, "databaseId", int), "name": field(value, "name", str),
                              "status": field(value, "status", str),
                              "conclusion": field(value, "conclusion", str, True),
-                             "url": field(value, "detailsUrl", str, True)}
+                             "url": field(value, "detailsUrl", str, True), "app_id": app_id}
                 elif kind == "StatusContext":
                     observed_sha = field(field(value, "commit", dict), "oid", str)
                     check = {"run_id": None, "name": field(value, "context", str),
                              "status": field(value, "state", str), "conclusion": None,
-                             "url": field(value, "targetUrl", str, True)}
+                             "url": field(value, "targetUrl", str, True), "app_id": None}
                 else:
                     raise ReadError("unsupported check context type")
                 if observed_sha != sha:

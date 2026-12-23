@@ -7,6 +7,8 @@ import sys
 import tempfile
 import unittest
 
+from pr_landing_fixture import LandingFixture
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "skills/harness/scripts/pr_publish.py"
@@ -46,6 +48,7 @@ class PrPublishTests(unittest.TestCase):
         self.git("config", "core.hooksPath", str(self.hooks))
         self.git("config", f"url.{self.remote.as_uri()}.insteadOf", "git@github.com:contributor/fork.git")
         self.git("remote", "add", "origin", str(self.base_remote))
+        self.base = self.commit("base")
         self.head = self.commit("initial")
         self.git("push", str(self.remote), "HEAD:refs/heads/actual-topic")
         self.new_head = self.commit("fixed")
@@ -57,16 +60,18 @@ class PrPublishTests(unittest.TestCase):
             "headRepository": {"nameWithOwner": "contributor/fork",
                                "url": "https://github.com/contributor/fork",
                                "sshUrl": "git@github.com:contributor/fork.git"},
-            "baseRefOid": self.head, "baseRefName": "main", "state": "OPEN", "isDraft": False,
+            "baseRefOid": self.base, "baseRefName": "main", "state": "OPEN", "isDraft": False,
             "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED",
             "mergedAt": None, "autoMergeRequest": None,
         }
         self.scenario = {"snapshots": [self.snapshot], "remote": str(self.remote),
                          "head_from_remote": True}
+        self.landing = LandingFixture(self.root, self.work, self.head, self.base, self.env, self.git)
+        self.scenario.update(self.landing.data(self.head))
 
-    def git(self, *arguments, check=True):
+    def git(self, *arguments, check=True, input=None):
         return subprocess.run([self.git_executable, *arguments], cwd=self.work, env=self.env,
-                              text=True, capture_output=True, check=check, timeout=10)
+                              input=input, text=True, capture_output=True, check=check, timeout=10)
 
     def commit(self, content):
         (self.work / "content").write_text(content)
@@ -74,11 +79,12 @@ class PrPublishTests(unittest.TestCase):
         self.git("commit", "-m", content)
         return self.git("rev-parse", "HEAD").stdout.strip()
 
-    def run_cli(self, action="push", *arguments):
+    def run_cli(self, action="push", *arguments, execute=True):
         self.scenario_path.write_text(json.dumps(self.scenario))
         self.log.unlink(missing_ok=True)
         result = subprocess.run([sys.executable, str(LAUNCHER), str(SCRIPT), action, "--repo", "fixture/project",
-                                 "12", "--expected-head", self.head, *arguments], cwd=self.work,
+                                 "12", "--expected-head", self.head, *arguments,
+                                 *(["--execute"] if action == "merge" and execute else [])], cwd=self.work,
                                 env=self.env, capture_output=True, text=True, timeout=10)
         self.assertTrue(self.log.exists(), result.stderr)
         calls = [json.loads(line) for line in self.log.read_text().splitlines()]
@@ -192,7 +198,7 @@ class PrPublishTests(unittest.TestCase):
         self.scenario["head_from_remote"] = False
         self.scenario["merge_response"] = response
         merged = {**self.snapshot, "state": "MERGED", "mergedAt": "2026-10-23T01:00:00Z"}
-        self.scenario["snapshots"] = [self.snapshot, self.snapshot, merged]
+        self.scenario["snapshots"] = [self.snapshot] * 4 + [merged]
 
     def test_native_stack_refuses_unmerged_predecessor_without_mutation(self):
         self.scenario["stacks"] = self.stack()
@@ -204,25 +210,24 @@ class PrPublishTests(unittest.TestCase):
                 self.assertIn("predecessor #11", result.stderr)
                 self.assertEqual(self.mutations(), [])
 
-    def test_native_stack_lands_only_next_pr_with_head_guard_and_no_rule_bypass(self):
+    def test_native_stack_holds_when_atomic_topology_guard_is_unavailable(self):
         self.scenario["stacks"] = self.stack(predecessor_merged=True)
         self.prepare_merge({"status": "pending", "details": {"uuid": REQUEST_ID,
                             "expected_head_sha": self.head, "merge_method": "squash",
                             "merge_action": "default", "bypass_rules": False}})
         self.scenario["poll_response"] = {"status": "merged", "details": {"sha": self.new_head}}
         result = self.run_cli("merge")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["status"], "merged")
-        self.assertEqual([call["payload"] for call in self.mutations()], [{
-            "sha": self.head, "merge_method": "squash", "merge_action": "default", "bypass_rules": False}])
-        self.assertEqual(self.mutations()[0]["arguments"][1], "repos/fixture/project/pulls/12/merge-async")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("native-stack-atomicity-unavailable", result.stderr)
+        self.assertEqual(self.mutations(), [])
 
     def test_standalone_merge_uses_same_guarded_api(self):
         self.prepare_merge({"status": "merged", "details": {"sha": self.new_head}})
         result = self.run_cli("merge")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.mutations()), 1)
-        self.assertEqual(self.mutations()[0]["payload"]["sha"], self.head)
+        self.assertEqual(self.mutations()[0]["payload"], {"sha": self.head, "merge_method": "squash",
+                                                         "merge_action": "default", "bypass_rules": False})
 
     def test_changed_head_or_target_before_merge_prevents_mutation(self):
         for change in ({"headRefOid": self.new_head}, {"headRefName": "renamed"}, {"baseRefName": "release"}):
@@ -234,12 +239,16 @@ class PrPublishTests(unittest.TestCase):
                 self.assertEqual(self.mutations(), [])
 
     def test_pending_queue_and_failure_are_not_reported_merged_or_retried(self):
-        for response in ({"status": "enqueued", "details": {}},
+        for response in ({"status": "enqueued", "details": {"uuid": REQUEST_ID,
+                          "expected_head_sha": self.head, "merge_method": "squash",
+                          "merge_action": "default", "bypass_rules": False}},
                          {"status": "failed", "details": {"message": "Required check failed"}},
                          {"status": "pending", "details": {"uuid": REQUEST_ID,
                           "expected_head_sha": self.head, "merge_method": "squash",
                           "merge_action": "default", "bypass_rules": False}}):
-            with self.subTest(status=response["status"]):
+            with self.subTest(status=response["status"]), tempfile.TemporaryDirectory(dir=self.landing.state) as state:
+                self.landing.policy["state_directory"] = state
+                self.landing.save()
                 self.prepare_merge(response)
                 self.scenario["poll_response"] = response
                 result = self.run_cli("merge", "--wait", "0")
@@ -288,7 +297,9 @@ class PrPublishTests(unittest.TestCase):
         details = {"uuid": REQUEST_ID, "expected_head_sha": self.head, "merge_method": "squash",
                    "merge_action": "default", "bypass_rules": False}
         for key, value in (("bypass_rules", True), ("merge_method", "merge"), ("expected_head_sha", self.new_head)):
-            with self.subTest(key=key):
+            with self.subTest(key=key), tempfile.TemporaryDirectory(dir=self.landing.state) as state:
+                self.landing.policy["state_directory"] = state
+                self.landing.save()
                 response = {"status": "pending", "details": {**details, key: value}}
                 self.prepare_merge(response)
                 self.scenario["poll_response"] = response
