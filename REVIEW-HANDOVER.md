@@ -2,13 +2,13 @@
 
 ## Current review status
 
-**24 December · Independent review in progress.** Keep the implementations separate. No live merges or paid trials.
+**24 December · Interim Windows evidence.** Review each topic separately. No merges, live forge writes or paid evaluations.
 
-- AH-6.5 at `69862c5` is under investigation against a disposable Git repository and fake forge. Reproduce the publication failure before deciding readiness.
-- AH-6.6 at `4db9a29` passed 11 focused Windows tests including Node acceptance. A new feature probe still passed when base and fixed behavior were identical. Require a discriminating base control and repeat the review.
-- AH-6.8 at `0a29369` passed 28 focused tests and the repository validator. Offline probes found unbound case IDs, empty evidence and a duplicate call after relabeling a diagnostic. Corrections and independent re-review are required.
+- AH-6.8 [`52b34af`](https://github.com/oliebridgeman-lang/agent-harness/commit/52b34af) passed independent focused review. The 31 tests and 53-skill validator passed. The fake transport received zero calls for missing evidence, invented cases, denied checks, bad pins and tested sensitive strings. An allowed 604-byte packet contained two distinct diagnostics. Replay after ledger restoration was denied. Use this pin in place of the older setup SHA. The host must review disclosure policy and retain the v2 ledger. Full Windows discovery is pending.
+- AH-6.6 at `4db9a29` passed 11 focused tests and the pinned example. Independent probes exposed three false positives involving unchanged base behavior, fixture failure and ignored CLI output. Correct all three and repeat the probes.
+- AH-6.5 at `69862c5` reproduced four assertion failures in 20 publication tests. Recheck denial reasons, protected-base policy and replay with a fake forge.
 
-Keep tests, routing and acceptance deterministic. Count all delegated calls and retries per independently verified outcome. Unknown cost remains unknown. Historical snapshots below are for reproduction only.
+Historical snapshots below are for reproduction only. Count delegation and retries per independently verified outcome. Unknown cost remains unknown.
 
 ## Reproduce in a fresh checkout
 
