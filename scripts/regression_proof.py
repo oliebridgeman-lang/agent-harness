@@ -76,6 +76,8 @@ def read_policy(path, expected):
         raise Hold("policy needs fix or feature mode")
     if policy["mode"] == "feature":
         fields.add("mutant")
+    if policy.get("surface") == "cli":
+        fields.add("cli")
     if set(policy) != fields or type(policy["version"]) is not int or policy["version"] != 1:
         raise Hold("invalid policy fields or version")
     if policy["surface"] not in ("unit", "cli", "ui"):
@@ -96,6 +98,16 @@ def read_policy(path, expected):
             or len(set(cases)) != len(cases) or policy["focus"] not in cases
             or not isinstance(policy["failure"], str) or not policy["failure"]):
         raise Hold("policy needs a focus, adjacent cases and an exact failure message")
+    if policy["surface"] == "cli":
+        cli = policy["cli"]
+        roles = ("fixed", "negative", "base") if policy["mode"] == "feature" else ("fixed", "negative")
+        if (not isinstance(cli, dict) or set(cli) != {"arguments", *roles}
+                or not isinstance(cli["arguments"], list) or not all(isinstance(x, str) for x in cli["arguments"])
+                or any(not isinstance(cli[k], dict) or set(cli[k]) != {"exitCode", "stdout", "stderr"}
+                       or type(cli[k]["exitCode"]) is not int
+                       or not all(isinstance(cli[k][s], str) for s in ("stdout", "stderr"))
+                       for k in roles) or any(cli["fixed"] == cli[k] for k in roles if k != "fixed")):
+            raise Hold("CLI policy needs distinct reviewed outputs and exit codes")
     return policy
 
 
@@ -129,6 +141,14 @@ def worker(assertion, source, state):
             outcomes.append({"id": case_id(test), "status": "PASS"})
 
         def addFailure(self, test, error):
+            frames = []
+            trace = error[2]
+            while trace:
+                frames.append(trace.tb_frame.f_code.co_name)
+                trace = trace.tb_next
+            if "_callTestMethod" not in frames or test._testMethodName not in frames:
+                outcomes.append({"id": case_id(test), "status": "ERROR", "reason": "failure outside named test method"})
+                return
             outcomes.append({"id": case_id(test), "status": "FAIL", "class": error[0].__name__,
                              "reason": str(error[1])})
 
@@ -196,9 +216,10 @@ def classify(policy, runs):
             if not isinstance(rows, list) or type(count) is not int or count == 0:
                 raise Hold("no tests collected")
             ids = [row["id"] for row in rows]
-            if policy["surface"] == "cli" and not any(
-                    call["case"] == policy["focus"] for call in data["surfaceCalls"]):
-                raise Hold("required CLI surface was not exercised")
+            if policy["surface"] == "cli":
+                calls = [call for call in data["surfaceCalls"] if call["case"] == policy["focus"]]
+                if len(calls) != 1 or calls[0]["command"][3:] != policy["cli"]["arguments"]:
+                    raise Hold("required CLI surface and arguments were not exercised exactly once")
         except (KeyError, TypeError, ValueError) as exc:
             raise Hold("invalid worker output") from exc
         if count != len(rows) or len(set(ids)) != len(ids) or set(ids) != set(policy["cases"]):
@@ -247,7 +268,10 @@ def run_proof(repo, policy_path, policy_sha256):
             folder = Path(temporary)
             test_file = folder / "assertion.py"
             test_file.write_bytes(assertion_data)
-            for role, revision in (("negative", negative), ("fixed", policy["fixed"])):
+            revisions = [("negative", negative), ("fixed", policy["fixed"])]
+            if policy["mode"] == "feature":
+                revisions.append(("base", policy["base"]))
+            for role, revision in revisions:
                 subject = folder / f"{role}.py"
                 subject.write_bytes(git(repo, "show", f'{revision}:{policy["source"]}'))
                 state = folder / f"{role}-state"
@@ -259,8 +283,15 @@ def run_proof(repo, policy_path, policy_sha256):
                     receipt["runs"].append(run)
         observations = classify(policy, receipt["runs"])
         outputs = [normalized_output(run["stdout"]) for run in receipt["runs"]]
-        if observations[0] != observations[1] or observations[2] != observations[3] or outputs[0] != outputs[1] or outputs[2] != outputs[3]:
-            raise Hold("repeated attempts disagree")
+        for index in range(0, len(observations), 2):
+            if observations[index] != observations[index + 1] or outputs[index] != outputs[index + 1]:
+                raise Hold("repeated attempts disagree")
+        if policy["surface"] == "cli":
+            for run, output in zip(receipt["runs"], outputs):
+                call = next(call for call in output["surfaceCalls"] if call["case"] == policy["focus"])
+                expected = policy["cli"][run["role"]]
+                if {key: call[key] for key in expected} != expected:
+                    raise Invalid("CLI output or exit code differs from reviewed policy")
         expected_failure = {"id": policy["focus"], "status": "FAIL", "class": "AssertionError",
                             "reason": policy["failure"]}
         for row in observations[0]:
@@ -271,6 +302,10 @@ def run_proof(repo, policy_path, policy_sha256):
                 raise Invalid("an adjacent case failed on the negative control")
         if any(row["status"] != "PASS" for row in observations[2]):
             raise Invalid("fixed revision did not pass every required case")
+        if policy["mode"] == "feature":
+            for row in observations[4]:
+                if row != (expected_failure if row["id"] == policy["focus"] else {"id": row["id"], "status": "PASS"}):
+                    raise Invalid("base control did not demonstrate the claimed missing behavior")
         if (git(repo, "rev-parse", "HEAD").decode().strip() != head
                 or text_bytes(source.read_bytes()) != fixed
                 or text_bytes(assertion.read_bytes()) != assertion_data

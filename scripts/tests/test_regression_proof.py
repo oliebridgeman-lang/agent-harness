@@ -90,7 +90,7 @@ class ProofControlTests(unittest.TestCase):
         common = "def existing():\n    return 7\n"
         commits = []
         cli = 'if __name__ == "__main__":\n    import sys\n    print(scale(int(sys.argv[1])))\n'
-        for label, body in (("base", common), ("mutant", common + "def scale(n):\n    return n * 3\n" + cli),
+        for label, body in (("base", common + "def scale(n):\n    return 0\n" + cli), ("mutant", common + "def scale(n):\n    return n * 3\n" + cli),
                             ("fixed", common + "def scale(n):\n    return n * 2\n" + cli)):
             source.write_text(body, encoding="utf-8")
             git("add", "subject.py")
@@ -134,6 +134,44 @@ class ProofControlTests(unittest.TestCase):
                 self.assertEqual(result["decision"], "FAIL")
                 self.assertIn(reason, result["reasons"][0])
 
+    def test_feature_already_present_on_base_is_rejected(self):
+        assertion = ASSERTION.replace("if subject.scale(2) != 4:", "if subject.scale(2) not in (0, 4):")
+        self.assertion.write_text(assertion, encoding="utf-8")
+        self.pin()
+        result = self.run_proof()
+        self.assertEqual(result["decision"], "FAIL", result["reasons"])
+        self.assertIn("base control", result["reasons"][0])
+
+    def test_setup_and_teardown_failures_cannot_prove_named_test(self):
+        for hook in ("setUp", "tearDown"):
+            with self.subTest(hook=hook):
+                assertion = ASSERTION.replace('''    def test_scale(self):
+        if subject.scale(2) != 4:
+            self.fail("scale must double")''', f'''    def {hook}(self):
+        if subject.scale(2) != 4:
+            self.fail("scale must double")
+
+    def test_scale(self):
+        pass''')
+                self.assertion.write_text(assertion, encoding="utf-8")
+                self.pin()
+                result = self.run_proof()
+                self.assertEqual(result["decision"], "HOLD", result["reasons"])
+                self.assertIn("errored", result["reasons"][0])
+
+    def test_cli_ignored_output_cannot_override_reviewed_policy(self):
+        self.policy["surface"] = "cli"
+        self.policy["cli"] = {"arguments": ["2"], "fixed": {"exitCode": 0, "stdout": "999\n", "stderr": ""},
+                              "negative": {"exitCode": 0, "stdout": "6\n", "stderr": ""},
+                              "base": {"exitCode": 0, "stdout": "0\n", "stderr": ""}}
+        assertion = ASSERTION.replace("        if subject.scale(2) != 4:",
+                                      '        subject.run_cli(["2"])\n        if subject.scale(2) != 4:')
+        self.assertion.write_text(assertion, encoding="utf-8")
+        self.pin()
+        result = self.run_proof()
+        self.assertEqual(result["decision"], "FAIL", result["reasons"])
+        self.assertIn("CLI output or exit code", result["reasons"][0])
+
     def test_missing_adjacent_case_and_zero_collection(self):
         for assertion, decision, reason in ((ASSERTION.split("    def test_existing")[0], "FAIL", "adjacent"),
                                             ("import unittest\n", "HOLD", "no tests")):
@@ -172,13 +210,17 @@ class ProofControlTests(unittest.TestCase):
         for result in (first, second):
             self.assertEqual(result["decision"], "HOLD")
             self.assertIn("disagree", result["reasons"][0])
-            self.assertEqual(len(result["runs"]), 4)
+            self.assertEqual(len(result["runs"]), 6)
         self.assertEqual([r["stdout"] for r in first["runs"]], [r["stdout"] for r in second["runs"]])
 
     def test_required_surface_must_be_exercised(self):
         for surface in ("ui", "cli"):
             with self.subTest(surface=surface):
                 self.policy["surface"] = surface
+                if surface == "cli":
+                    self.policy["cli"] = {"arguments": ["2"], "fixed": {"exitCode": 0, "stdout": "4\n", "stderr": ""},
+                                          "negative": {"exitCode": 0, "stdout": "6\n", "stderr": ""},
+                                          "base": {"exitCode": 0, "stdout": "0\n", "stderr": ""}}
                 self.pin()
                 result = self.run_proof()
                 self.assertEqual(result["decision"], "HOLD")
@@ -186,6 +228,9 @@ class ProofControlTests(unittest.TestCase):
 
     def test_cli_runs_the_actual_surface_and_replays(self):
         self.policy["surface"] = "cli"
+        self.policy["cli"] = {"arguments": ["2"], "fixed": {"exitCode": 0, "stdout": "4\n", "stderr": ""},
+                              "negative": {"exitCode": 0, "stdout": "6\n", "stderr": ""},
+                              "base": {"exitCode": 0, "stdout": "0\n", "stderr": ""}}
         assertion = ASSERTION.replace("subject.scale(2)", 'subject.run_cli(["2"])["stdout"].strip()')
         assertion = assertion.replace("!= 4:", '!= "4":')
         self.assertion.write_text(assertion, encoding="utf-8")

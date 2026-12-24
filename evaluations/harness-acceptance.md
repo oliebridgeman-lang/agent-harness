@@ -30,7 +30,7 @@ Run the worked example and its negative controls from the repository root.
 python -m unittest scripts.tests.test_regression_proof -v
 ```
 
-The late-verdict assertion fails on the historical source and passes on the fixed source. The controls cover an ineffective feature mutation, an always-green assertion, a wrong failure, missing cases and tools, changed expectations, altered evidence, an alternating probe and required surfaces. The example requires the pinned commits in local Git history. A HOLD needs the missing evidence or an actual-surface gate before review can proceed.
+The late-verdict assertion fails on the historical source and passes on the fixed source. The controls cover a feature already present on the base, an ineffective feature mutation, lifecycle failures, ignored CLI output, an always-green assertion, a wrong failure, missing cases and tools, changed expectations, altered evidence, an alternating probe and required surfaces. Feature proof runs the base, mutant and fix twice each. CLI proof requires reviewed arguments and exact outputs and exit codes in the policy. The example requires the pinned commits in local Git history. A HOLD needs the missing evidence or an actual-surface gate before review can proceed.
 
 ## Verify hourly audit receipts
 
