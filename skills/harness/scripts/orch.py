@@ -3,6 +3,7 @@
 
 import argparse
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -187,10 +188,26 @@ def frontier(store):
     return value
 
 
+_forge_deadline = ContextVar("forge_deadline", default=None)
+
+
+@contextmanager
+def forge_deadline(deadline):
+    token = _forge_deadline.set(deadline)
+    try:
+        yield
+    finally:
+        _forge_deadline.reset(token)
+
+
 def gh_json(arguments, repo):
+    deadline = _forge_deadline.get()
+    timeout = 60 if deadline is None else min(60, deadline - time.monotonic())
+    if timeout <= 0:
+        raise ForgeReadError("forge read deadline exceeded")
     try:
         result = subprocess.run(["gh", *arguments], cwd=repo, capture_output=True,
-                                text=True, timeout=60, check=False)
+                                text=True, timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ForgeReadError(f"gh read failed: {exc}") from exc
     if result.returncode:

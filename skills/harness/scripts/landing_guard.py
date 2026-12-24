@@ -91,7 +91,8 @@ class Host:
         authority = pinned_file(root / "authority.json", authority_pin)
         require(type(policy) is dict and set(policy) == {
             "version", "repository", "expires_at", "reviewers", "authors", "required_checks",
-            "queue_checks", "queue_verified_until", "live_required", "acceptance", "ledger_store", "state_directory"
+            "queue_checks", "queue_verified_until", "base_ref", "native_stacks_disabled", "live_required",
+            "acceptance", "ledger_store", "state_directory"
         }, "host-policy-invalid")
         require(type(authority) is dict and set(authority) == {
             "version", "policy_sha256", "repository", "pr", "head", "base", "patch_id", "action", "expires_at"
@@ -103,6 +104,8 @@ class Host:
         require(checks(policy["required_checks"]) is not None
                 and checks(policy["queue_checks"]) == checks(policy["required_checks"]), "required-check-policy-unknown")
         require(type(policy["live_required"]) is bool, "acceptance-policy-invalid")
+        require(isinstance(policy["base_ref"], str) and bool(policy["base_ref"])
+                and policy["native_stacks_disabled"] is True, "queue-policy-invalid")
         require(type(policy["expires_at"]) is int and type(policy["queue_verified_until"]) is int
                 and type(authority["expires_at"]) is int, "host-expiry-invalid")
         acceptance = policy["acceptance"]
@@ -125,6 +128,7 @@ class Host:
         require(a["expires_at"] > now, "action-authority-expired")
         require(isinstance(p["repository"], str) and p["repository"].casefold() == snapshot.repository.casefold(),
                 "host-repository-mismatch")
+        require(p["base_ref"] == snapshot.base_ref, "host-base-ref-mismatch")
         require(a["policy_sha256"] == self.policy_pin and a["action"] == "merge"
                 and isinstance(a["repository"], str) and a["repository"].casefold() == snapshot.repository.casefold()
                 and type(a["pr"]) is int and a["pr"] == snapshot.number and a["head"] == snapshot.head_sha
@@ -192,7 +196,9 @@ def receipt_decision(snapshot, receipt, host, ledger, acceptance, rules, protect
             continue
         key = (check.get("name"), check.get("app_id"))
         require(key in expected and key not in found, "required-check-identity-mismatch")
-        require(check.get("head_sha") == snapshot.head_sha and check.get("observed_state") == "pass",
+        require(check.get("head_sha") == snapshot.head_sha and check.get("observed_state") == "pass"
+                and check.get("kind") == "CheckRun" and check.get("status") == "COMPLETED"
+                and check.get("conclusion") == "SUCCESS",
                 "required-check-not-passing")
         found.add(key)
     require(found == expected, "required-check-missing")
@@ -223,14 +229,15 @@ def verify_acceptance(host, snapshot, remaining):
         raise Hold("acceptance-unavailable") from exc
 
 
-def verify_ledger(host, snapshot):
+def verify_ledger(host, snapshot, deadline):
     p = host.policy
     store = absolute(p["ledger_store"])
     try:
         before = (store / "ledger.tsv").read_bytes()
-        result = orch.ledger_decision(store, snapshot.repository, snapshot.number, snapshot.head_sha,
-                                      snapshot.base_sha, set(p["reviewers"]), p["acceptance"]["repo_path"],
-                                      set(p["authors"]))
+        with orch.forge_deadline(deadline):
+            result = orch.ledger_decision(store, snapshot.repository, snapshot.number, snapshot.head_sha,
+                                          snapshot.base_sha, set(p["reviewers"]), p["acceptance"]["repo_path"],
+                                          set(p["authors"]))
         require(before == (store / "ledger.tsv").read_bytes(), "ledger-changed")
         return result
     except (orch.StoreError, OSError, ValueError, TypeError) as exc:

@@ -32,6 +32,7 @@ class LandingFixture:
         self.policy = {"version": 1, "repository": "fixture/project", "expires_at": int(time.time()) + 3600,
                        "reviewers": [200], "authors": [100], "required_checks": [{"name": "ci", "app_id": 42}],
                        "queue_checks": [{"name": "ci", "app_id": 42}], "queue_verified_until": int(time.time()) + 3600,
+                       "base_ref": "main", "native_stacks_disabled": True,
                        "live_required": True, "ledger_store": str(self.store), "state_directory": str(self.state),
                        "acceptance": {"repo_path": str(work.resolve()), "manifest": str(self.manifest.resolve()),
                                       "manifest_sha256": sha(self.manifest.read_bytes()), "store": str(self.root),

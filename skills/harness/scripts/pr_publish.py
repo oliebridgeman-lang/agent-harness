@@ -200,7 +200,7 @@ class Publisher:
         host.authorize(before, patch_id)
         receipt = self.reader.collect()
         acceptance = verify_acceptance(host, before, self.remaining)
-        ledger = verify_ledger(host, before)
+        ledger = verify_ledger(host, before, self.reader.deadline)
         rules, protection = self.queue_policy(before)
         decision = receipt_decision(before, receipt, host, ledger, acceptance, rules, protection, patch_id)
         try:

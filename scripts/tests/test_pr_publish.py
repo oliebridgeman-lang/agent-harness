@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from pr_landing_fixture import LandingFixture
+from pr_landing_fixture import LandingFixture, orch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,8 +70,11 @@ class PrPublishTests(unittest.TestCase):
         self.scenario.update(self.landing.data(self.head))
 
     def git(self, *arguments, check=True, input=None):
-        return subprocess.run([self.git_executable, *arguments], cwd=self.work, env=self.env,
-                              input=input, text=True, capture_output=True, check=check, timeout=10)
+        result = subprocess.run([self.git_executable, *arguments], cwd=self.work, env=self.env,
+                                input=input, text=True, capture_output=True, check=False, timeout=10)
+        if check:
+            self.assertEqual(result.returncode, 0, f"git {arguments}: {result.stderr}")
+        return result
 
     def commit(self, content):
         (self.work / "content").write_text(content)
@@ -79,13 +82,16 @@ class PrPublishTests(unittest.TestCase):
         self.git("commit", "-m", content)
         return self.git("rev-parse", "HEAD").stdout.strip()
 
-    def run_cli(self, action="push", *arguments, execute=True):
+    def run_cli(self, action="push", *arguments, execute=True, expect_calls=True):
         self.scenario_path.write_text(json.dumps(self.scenario))
         self.log.unlink(missing_ok=True)
         result = subprocess.run([sys.executable, str(LAUNCHER), str(SCRIPT), action, "--repo", "fixture/project",
                                  "12", "--expected-head", self.head, *arguments,
                                  *(["--execute"] if action == "merge" and execute else [])], cwd=self.work,
-                                env=self.env, capture_output=True, text=True, timeout=10)
+                                env=self.env, capture_output=True, text=True, timeout=60)
+        if not expect_calls:
+            self.assertFalse(self.log.exists(), result.stderr)
+            return result
         self.assertTrue(self.log.exists(), result.stderr)
         calls = [json.loads(line) for line in self.log.read_text().splitlines()]
         self.assertEqual(calls[0]["arguments"][:2], ["api", "graphql"])
@@ -230,13 +236,126 @@ class PrPublishTests(unittest.TestCase):
                                                          "merge_action": "default", "bypass_rules": False})
 
     def test_changed_head_or_target_before_merge_prevents_mutation(self):
-        for change in ({"headRefOid": self.new_head}, {"headRefName": "renamed"}, {"baseRefName": "release"}):
+        for change in ({"headRefOid": self.new_head}, {"headRefName": "renamed"},
+                       {"baseRefName": "release"}, {"baseRefOid": self.new_head}):
             with self.subTest(change=change):
                 self.scenario["head_from_remote"] = False
                 self.scenario["snapshots"] = [self.snapshot, {**self.snapshot, **change}]
                 result = self.run_cli("merge")
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(self.mutations(), [])
+
+    def test_dry_run_consumes_real_ledger_without_writing(self):
+        self.scenario["head_from_remote"] = False
+        result = self.run_cli("merge", execute=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "eligible")
+        self.assertTrue(json.loads(result.stdout)["dry_run"])
+        self.assertEqual(self.mutations(), [])
+        self.assertEqual(list(self.landing.state.iterdir()), [])
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertGreaterEqual(sum(c["arguments"][1] == "repos/fixture/project/pulls/12" for c in calls
+                                    if len(c["arguments"]) > 1), 2)
+        self.assertTrue(any(c["arguments"][1].endswith("/reviews/300") for c in calls
+                            if len(c["arguments"]) > 1))
+
+    def test_public_merge_denies_invalid_evidence_without_writes(self):
+        self.scenario["head_from_remote"] = False
+        original_review = dict(self.scenario["review"])
+        ledger_path = self.landing.store / "ledger.tsv"
+        original_ledger = ledger_path.read_bytes()
+        original_checks = [{"__typename": "CheckRun", "id": "run1", "databaseId": 1,
+                            "name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS",
+                            "detailsUrl": None, "isRequired": True,
+                            "checkSuite": {"commit": {"oid": self.head}, "app": {"databaseId": 42}}}]
+        for case, reason in [("worker-approval", "independent-verdict-unverified"),
+                             ("reviewer-is-author", "independent-verdict-unverified"),
+                             ("pending-ci", "required-check-not-passing"),
+                             ("unknown-ci", "required-check-policy-mismatch"),
+                             ("no-queue", "protected-merge-queue-required"),
+                             ("expired-authority", "action-authority-expired"),
+                             ("legacy-ledger", "independent-verdict-unverified"),
+                             ("missing-live-proof", "live-proof-missing"),
+                             ("checker-failed", "acceptance-not-current")]:
+            with self.subTest(case=case):
+                self.scenario["review"] = dict(original_review)
+                self.scenario["checks"] = json.loads(json.dumps(original_checks))
+                self.scenario["rules"] = self.landing.rules
+                self.scenario["protection"] = self.landing.protection
+                ledger_path.write_bytes(original_ledger)
+                self.scenario.pop("acceptance_error", None)
+                self.landing.authority["expires_at"] = 4102444800
+                self.landing.policy["live_required"] = True
+                if case == "worker-approval":
+                    self.scenario["review"]["body"] = "approved"
+                elif case == "reviewer-is-author":
+                    self.scenario["review"]["user"] = {"id": 100, "login": "author"}
+                elif case == "pending-ci":
+                    self.scenario["checks"][0]["status"] = "IN_PROGRESS"
+                elif case == "unknown-ci":
+                    self.scenario["rules"] = [{"type": "merge_queue"}]
+                    self.scenario["protection"] = {"required_status_checks": None}
+                elif case == "no-queue":
+                    self.scenario["rules"] = self.landing.rules[1:]
+                elif case == "expired-authority":
+                    self.landing.authority["expires_at"] = 1
+                elif case == "legacy-ledger":
+                    row = orch.read_ledger(self.landing.store)[0]
+                    orch.write_table(ledger_path, orch.LEGACY_LEDGER_FIELDS, [row])
+                elif case == "missing-live-proof":
+                    row = orch.read_ledger(self.landing.store)[0]
+                    row["verdict"] = "unit-test-verified"
+                    row["event_id"] = orch.event_identity(row)
+                    orch.write_table(ledger_path, orch.LEDGER_FIELDS, [row])
+                    claim = dict(self.landing.claim, verdict="unit-test-verified")
+                    self.scenario["review"]["body"] = "<!-- harness-verdict-v1 -->\n" + json.dumps(claim)
+                elif case == "checker-failed":
+                    self.scenario["acceptance_error"] = "stale"
+                self.landing.save()
+                result = self.run_cli("merge")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual(self.mutations(), [])
+
+    def test_replay_reconciles_pending_and_merged_without_resubmission(self):
+        details = {"uuid": REQUEST_ID, "expected_head_sha": self.head, "merge_method": "squash",
+                   "merge_action": "default", "bypass_rules": False}
+        self.prepare_merge({"status": "pending", "details": details})
+        result = self.run_cli("merge", "--wait", "0")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(len(self.mutations()), 1)
+        self.scenario["snapshots"] = [self.snapshot]
+        self.scenario["poll_response"] = {"status": "enqueued", "details": details}
+        result = self.run_cli("merge")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(self.mutations(), [])
+        self.scenario["snapshots"] = [{**self.snapshot, "state": "MERGED", "mergedAt": "2026-10-23T01:00:00Z"}]
+        result = self.run_cli("merge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "merged")
+        self.assertEqual(self.mutations(), [])
+
+    def test_uncertain_write_is_held_on_replay(self):
+        self.scenario["head_from_remote"] = False
+        self.scenario["merge_error"] = "connection lost after submission"
+        result = self.run_cli("merge")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(len(self.mutations()), 1)
+        result = self.run_cli("merge")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("merge-request-uncertain", result.stderr)
+        self.assertEqual(self.mutations(), [])
+
+    def test_missing_or_modified_pins_stop_before_any_forge_read(self):
+        for variable, value in (("HARNESS_LANDING_POLICY_SHA256", "0" * 64),
+                                ("HARNESS_LANDING_AUTHORITY_SHA256", "")):
+            with self.subTest(variable=variable):
+                old = self.env[variable]
+                self.env[variable] = value
+                result = self.run_cli("merge", expect_calls=False)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("host-pin-", result.stderr)
+                self.env[variable] = old
 
     def test_pending_queue_and_failure_are_not_reported_merged_or_retried(self):
         for response in ({"status": "enqueued", "details": {"uuid": REQUEST_ID,
@@ -289,7 +408,7 @@ class PrPublishTests(unittest.TestCase):
             with self.subTest(action=action):
                 result = self.run_cli(action)
                 self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("not open", result.stderr)
+                self.assertIn("not open" if action == "push" else "pr-not-open-or-draft", result.stderr)
                 self.assertEqual(self.mutations(), [])
                 self.assertEqual(self.refs(self.remote), {"refs/heads/actual-topic": self.head})
 
@@ -305,7 +424,7 @@ class PrPublishTests(unittest.TestCase):
                 self.scenario["poll_response"] = response
                 result = self.run_cli("merge", "--wait", "1")
                 self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("differ from guarded request", result.stderr)
+                self.assertIn("merge-request-options-mismatch", result.stderr)
 
     def test_head_url_that_does_not_match_the_github_identity_is_not_pushed_to(self):
         for url in ("https://github.com/someone-else/fork", "http://github.com/contributor/fork",

@@ -31,31 +31,61 @@ The command confirms the remote ref and the PR head after the push.
 
 ## Merge one verified PR
 
-Complete the independent review, patch identity comparison, current checks, approvals, and task authorization required by [Shipping](../playbooks/shipping.md).
-Then run:
+Complete the independent review and patch comparison in [Shipping](../playbooks/shipping.md).
+The trusted host must supply the policy and action authority described below.
+The default command checks eligibility without submitting a request.
 
 ```sh
 python3 <harness>/scripts/pr_publish.py merge --repo owner/repo 12 --expected-head <verified-published-sha>
 ```
 
-The command reads native stack membership from GitHub.
-It refuses a PR with any unmerged predecessor, including a closed predecessor that did not merge.
-It sends one squash merge request with the expected head and rule bypass disabled.
-GitHub chooses the configured merge queue when one exists.
-The command never submits descendants or retargets branches.
+Add `--execute` only when the host has granted the merge action for this exact patch.
+The command uses the same evidence checks in both modes.
+It submits one squash request with the expected head and rule bypass disabled.
+It holds every native stack because the API cannot atomically guard stack topology.
+An unmerged predecessor is reported before the topology hold.
 
-GitHub's asynchronous merge API is required for native stacks.
-It can merge every open predecessor of the requested PR, so only the current bottom PR is eligible here.
-GitHub does not provide an atomic stack-version guard: avoid concurrent stack edits while landing, and recompute membership, head, base, and patch identity after each merge.
-A native stack can rebase its next PR automatically.
-Reuse no old head guard after that change.
+The command checks the current head and base again before submission.
+A protected merge queue is required to enforce checks on the integration result.
+The host must independently verify that the queue enforces the pinned checks on merge groups, that bypass is unavailable to the acting identity, and that native stacks are disabled for the target branch.
+If the host cannot establish these conditions, automatic landing remains on hold.
+The local helper cannot enforce repository protections or prevent another client from merging.
+
+### Trusted host inputs
+
+A trusted launcher supplies `HARNESS_LANDING_HOST` as an absolute directory and the SHA-256 pins `HARNESS_LANDING_POLICY_SHA256` and `HARNESS_LANDING_AUTHORITY_SHA256`.
+The directory contains `policy.json` and `authority.json` with exactly the fields accepted by `Host.load` in `landing_guard.py`.
+Pins must come from the trusted host through a channel the worker cannot modify.
+The host must protect the launcher, installed scripts, executables, acceptance evidence and ledger, and the journal directory from worker writes.
+A worker-controlled environment or checkout cannot establish this trust boundary.
+The host must stop an in-flight process to revoke authority before its expiry.
+
+Policy version 1 binds the repository and base ref, expiry, independent reviewer IDs, author IDs, required checks and their GitHub app IDs, queue checks and verification expiry, native-stack exclusion, live-proof requirement, acceptance paths and hashes, ledger store, and journal directory.
+The acceptance configuration pins the manifest, Node executable and checker implementation.
+Use absolute paths and an external journal directory.
+The queue check list must equal the required check list.
+The host's queue verification must cover the named branch and the acting identity's bypass restrictions.
+Authority version 1 binds the policy hash, repository, PR, head, base, stable patch ID, merge action and expiry.
+Missing, changed or expired inputs hold the operation.
+
+The helper consumes the acceptance checker result and the AH-6.2 ledger decision, which revalidates the independent forge review and evidence.
+Worker approval text, an owner check or a model score cannot grant a verdict or action authority.
+The required check must be a successful current-head CheckRun from the pinned app.
+A missing or unknown required policy, unresolved thread, missing live proof or changed identity holds the operation.
+
+### Request journal
+
+The host must provide a persistent, private journal directory with one shared namespace for all invocations of the same repository and PR.
+An intent is recorded before submission.
+A pending or enqueued request is reconciled by its recorded request ID on the next invocation.
+A confirmed merged PR completes that operation without another submission.
+An interrupted or uncertain intent remains held for trusted operator reconciliation.
+Preserve the journal and inspect the forge before any manual recovery.
+Do not delete or replace it to force a retry.
 
 The helper waits up to 10 seconds for the request result; `--wait 0` returns immediately.
-A `pending` or `enqueued` result is not a completed merge.
-The result includes GitHub's request details for the existing shipping watch to inspect.
-Do not start another mutation loop.
+A pending or enqueued result is not a completed merge.
 An existing request conflict stops the command without a fallback or retry.
-GitHub native stacks do not support auto-merge; wait for readiness and invoke this command for the current bottom PR.
 
 ## Read the result
 
@@ -66,8 +96,8 @@ Exit 2 means the operation failed or its outcome could not be confirmed.
 A failed write response can still follow an accepted write; inspect GitHub before retrying.
 `--timeout` bounds each invocation, including reads, Git operations, and the merge wait.
 
-This helper executes an authorized action and preserves its target and head guard.
-It does not supply review verdicts, establish required-check completeness, or grant merge permission.
+The helper checks evidence and authority at its own action boundary.
+It cannot grant permission or control other clients.
 Unsupported stack APIs and unknown states stop the operation.
 The [read-only receipt](pr-receipt.md) remains separate.
 
