@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "skills/harness/scripts/pr_receipt.py"
 FIXTURE = Path(__file__).parent / "fixtures/pr_receipt_gh.py"
+LAUNCHER = FIXTURE.with_name("pr_cli_launcher.py")
 HEAD = "a" * 40
 BASE = "b" * 40
 OLD = "c" * 40
@@ -73,13 +73,10 @@ class PrReceiptTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        executable = self.root / "gh"
-        shutil.copyfile(FIXTURE, executable)
-        executable.chmod(0o755)
         self.scenario_file = self.root / "scenario.json"
         self.log = self.root / "calls.jsonl"
         self.commands = self.root / "commands.jsonl"
-        self.env = {**os.environ, "PATH": str(self.root) + os.pathsep + os.environ.get("PATH", ""),
+        self.env = {**os.environ, "PR_TEST_GH_FIXTURE": str(FIXTURE),
                     "RECEIPT_SCENARIO": str(self.scenario_file), "RECEIPT_LOG": str(self.log),
                     "RECEIPT_COMMANDS": str(self.commands)}
 
@@ -87,8 +84,9 @@ class PrReceiptTests(unittest.TestCase):
         self.scenario_file.write_text(json.dumps(value if value is not None else scenario()))
         self.log.unlink(missing_ok=True)
         self.commands.unlink(missing_ok=True)
-        result = subprocess.run([sys.executable, str(SCRIPT), "--repo", "fixture/project", "12", *arguments],
+        result = subprocess.run([sys.executable, str(LAUNCHER), str(SCRIPT), "--repo", "fixture/project", "12", *arguments],
                                 cwd=self.root, env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertTrue(self.commands.exists(), result.stderr)
         if "--output" in arguments:
             receipt = json.loads(Path(arguments[arguments.index("--output") + 1]).read_text())
         else:
@@ -275,7 +273,7 @@ class PrReceiptTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(receipt["repository"], "fixture/project")
         for arguments in (("--timeout", "nan"), ("--timeout", "inf"), ("--max-pages", "0"), ("--repo", "bad")):
-            result = subprocess.run([sys.executable, str(SCRIPT), "--repo", "fixture/project", "12", *arguments],
+            result = subprocess.run([sys.executable, str(LAUNCHER), str(SCRIPT), "--repo", "fixture/project", "12", *arguments],
                                     env=self.env, capture_output=True, text=True, timeout=5)
             self.assertEqual(result.returncode, 2)
             self.assertEqual(result.stdout, "")

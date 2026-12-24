@@ -241,6 +241,32 @@ class AuditTests(unittest.TestCase):
             self.assertIn("stdout", json.loads(Path(response["path"]).read_text()))
             self.assertEqual(response["sha256"], hashlib.sha256(Path(response["path"]).read_bytes()).hexdigest())
 
+    def test_legacy_windows_queue_keys_preserve_frozen_receipt_until_refresh(self):
+        batch = self.store / "inbox-claimed" / "batch"
+        batch.mkdir(parents=True, exist_ok=True)
+        (batch / "record.json").write_text('{"id":"fixture"}')
+        canonical = "inbox-claimed/batch/record.json"
+        self.assertIn(canonical, self.ensure()["checkpoint"]["queue_files"])
+        path = self.store / "audit-registration.json"
+        receipt = self.receipt()
+        files = receipt["checkpoint"]["queue_files"]
+        legacy = canonical.replace("/", "\\")
+        files[legacy] = files.pop(canonical)
+        encoded = json.dumps(receipt["checkpoint"], sort_keys=True, separators=(",", ":")).encode()
+        receipt["checkpoint_sha256"] = hashlib.sha256(encoded).hexdigest()
+        path.write_text(json.dumps(receipt))
+        before = path.read_bytes()
+        status = self.call("status")
+        self.assertIn(legacy, status["checkpoint"]["queue_files"])
+        self.assertIn(canonical, status["current_queue_files"])
+        self.assertEqual(status["checkpoint_sha256"], receipt["checkpoint_sha256"])
+        self.assertEqual(path.read_bytes(), before)
+        refreshed = self.ensure()
+        self.assertIn(canonical, refreshed["checkpoint"]["queue_files"])
+        self.assertNotIn(legacy, refreshed["checkpoint"]["queue_files"])
+        encoded = json.dumps(refreshed["checkpoint"], sort_keys=True, separators=(",", ":")).encode()
+        self.assertEqual(refreshed["checkpoint_sha256"], hashlib.sha256(encoded).hexdigest())
+
     def test_pickup_exposes_changed_gates_without_granting_authority(self):
         self.metadata["unresolved_gates"] = []
         self.checkpoint.write_text(json.dumps(self.metadata))

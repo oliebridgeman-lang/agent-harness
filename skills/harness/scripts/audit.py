@@ -115,7 +115,8 @@ def queue_snapshot(store):
         total += len(data)
         if len(data) > LIMIT or total > 4 * LIMIT:
             raise StoreError("queue snapshot exceeds the bounded checkpoint size")
-        result[str(path.relative_to(store))] = {"sha256": digest(data), "contents": data.decode("utf-8")}
+        # Receipts use slash-separated store-relative names on every host.
+        result[path.relative_to(store).as_posix()] = {"sha256": digest(data), "contents": data.decode("utf-8")}
     return result
 
 

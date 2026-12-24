@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from fixtures.upstream_cli_launcher import fixture_commands
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -148,8 +149,8 @@ class DetectorTests(RepositoryFixture):
 
     def test_mode_change_changes_notification_identity(self):
         first = self.collect()
-        (self.upstream / "watched" / "helper.txt").chmod(0o755)
-        self.commit()
+        git(self.upstream, "update-index", "--chmod=+x", "watched/helper.txt")
+        git(self.upstream, "commit", "-m", "Change executable mode")
         result = self.collect().results[0]
         self.assertEqual("pending", result.status)
         self.assertEqual("100644", result.changes[0].old_mode)
@@ -703,8 +704,8 @@ class PublisherTests(unittest.TestCase):
 
     def test_large_comment_history_fits_the_bounded_gh_transport(self):
         with tempfile.TemporaryDirectory() as temp:
-            gh = Path(temp) / "gh"
-            gh.write_text("""#!/usr/bin/env python3
+            gh = Path(temp) / "gh.py"
+            gh.write_text("""
 import json, sys
 from urllib.parse import parse_qs, urlsplit
 query = parse_qs(urlsplit(sys.argv[-1]).query)
@@ -714,15 +715,15 @@ records = [{"id": i, "body": "x" * (60000 if i >= 100 else 10)}
            for i in range(first, min(first + size, 220))]
 print(json.dumps(records))
 """)
-            gh.chmod(0o755)
-            with patch.dict(os.environ, PATH=temp + os.pathsep + os.environ["PATH"]):
+            with fixture_commands(gh_script=gh):
                 notes = monitor.GitHub("example/harness").comments(1)
             self.assertEqual(list(range(220)), [row["id"] for row in notes])
 
 
 class CliTests(RepositoryFixture):
-    def cli(self, *args, env=None):
-        return subprocess.run([sys.executable, str(SCRIPTS / "monitor_upstream.py"), *args],
+    def cli(self, *args, env=None, script=None):
+        launcher = SCRIPTS / "tests/fixtures/upstream_cli_launcher.py"
+        return subprocess.run([sys.executable, str(launcher), str(script or SCRIPTS / "monitor_upstream.py"), *args],
                               cwd=self.root, env=env, text=True, capture_output=True)
 
     def test_required_output_and_help_are_clear(self):
@@ -752,18 +753,17 @@ class CliTests(RepositoryFixture):
         tools = self.root / "bin"
         tools.mkdir()
         real_git = shutil.which("git")
-        wrapper = tools / "git"
-        wrapper.write_text("#!/usr/bin/env python3\nimport os, sys\na=sys.argv[1:]\n"
+        wrapper = tools / "git.py"
+        wrapper.write_text("import subprocess, sys\na=sys.argv[1:]\n"
                            f"a=[{str(self.upstream)!r} if x=='https://example.invalid/upstream' else x for x in a]\n"
                            "if 'fetch' in a:\n i=a.index('fetch'); a[i:i]=['-c','protocol.file.allow=always']\n"
-                           f"os.execv({real_git!r}, [{real_git!r}]+a)\n")
-        wrapper.chmod(0o755)
-        env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}")
+                           f"sys.exit(subprocess.call([{real_git!r}]+a))\n")
+        env = dict(os.environ, UPSTREAM_TEST_GIT_SCRIPT=str(wrapper))
         before = (self.harness / "registry" / "skills.json").read_bytes()
         output = self.root / "reports"
-        result = subprocess.run([sys.executable, str(scripts / "monitor_upstream.py"), "--output-dir", str(output)],
-                                cwd=self.root, env=env, capture_output=True, text=True)
-        self.assertEqual(0, result.returncode, result.stderr)
+        result = self.cli("--output-dir", str(output), env=env, script=scripts / "monitor_upstream.py")
+        diagnostic = (output / "report.json").read_text() if (output / "report.json").exists() else result.stderr
+        self.assertEqual(0, result.returncode, diagnostic)
         data = json.loads((output / "report.json").read_text())
         self.assertEqual("pending", data["results"][0]["status"])
         self.assertIn("+changed", (output / "report.md").read_text())
@@ -780,16 +780,15 @@ class CliTests(RepositoryFixture):
     def test_issue_writes_are_reserved_for_the_target_monitor_workflow_on_main(self):
         tools = self.root / "bin"
         tools.mkdir()
-        gh = tools / "gh"
+        gh = tools / "gh.py"
         called = self.root / "gh-called"
-        gh.write_text("#!/bin/sh\ntouch gh-called\nexit 1\n")
-        gh.chmod(0o755)
+        gh.write_text(f"from pathlib import Path\nPath({str(called)!r}).touch()\nraise SystemExit(1)\n")
         (self.harness / "registry" / "skills.json").write_text("invalid")
         for ref in ("", "example/harness/.github/workflows/check.yml@refs/heads/main",
                     "example/harness/.github/workflows/monitor-upstream.yml@refs/heads/topic",
                     "other/harness/.github/workflows/monitor-upstream.yml@refs/heads/main"):
             with self.subTest(workflow_ref=ref):
-                env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", GITHUB_WORKFLOW_REF=ref)
+                env = dict(os.environ, UPSTREAM_TEST_GH_SCRIPT=str(gh), GITHUB_WORKFLOW_REF=ref)
                 result = self.cli("--root", str(self.harness), "--output-dir", str(self.root / "report"),
                                   "--issue-repo", "example/harness", env=env)
                 self.assertEqual(1, result.returncode)
@@ -801,16 +800,15 @@ class CliTests(RepositoryFixture):
         tools = self.root / "bin"
         tools.mkdir()
         capture = self.root / "api-payload.json"
-        wrapper = tools / "gh"
-        wrapper.write_text("#!/usr/bin/env python3\nimport json,sys\nfrom pathlib import Path\n"
+        wrapper = tools / "gh.py"
+        wrapper.write_text("import json,sys\nfrom pathlib import Path\n"
                            "a=sys.argv[1:]\n"
                            "if 'graphql' in a: print(json.dumps({'data':{'viewer':{'login':'example'}}}))\n"
                            "elif a[a.index('--method')+1]=='GET': print('[]')\n"
                            "else:\n payload=json.loads(Path(a[a.index('--input')+1]).read_text())\n"
                            f" Path({str(capture)!r}).write_text(json.dumps(payload))\n"
                            " print(json.dumps(dict(payload,number=1,state='open')))\n")
-        wrapper.chmod(0o755)
-        env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}",
+        env = dict(os.environ, UPSTREAM_TEST_GH_SCRIPT=str(wrapper),
                    GITHUB_WORKFLOW_REF="example/harness/.github/workflows/monitor-upstream.yml@refs/heads/main")
         result = self.cli("--root", str(self.harness), "--output-dir", str(self.root / "report"),
                           "--issue-repo", "example/harness", env=env)
@@ -828,10 +826,9 @@ class CliTests(RepositoryFixture):
         self.write_registry()
         tools = self.root / "bin"
         tools.mkdir()
-        wrapper = tools / "gh"
-        wrapper.write_text("#!/bin/sh\nprintf 'API unavailable' >&2\nexit 1\n")
-        wrapper.chmod(0o755)
-        env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}",
+        wrapper = tools / "gh.py"
+        wrapper.write_text("import sys\nsys.stderr.write('API unavailable')\nraise SystemExit(1)\n")
+        env = dict(os.environ, UPSTREAM_TEST_GH_SCRIPT=str(wrapper),
                    GITHUB_WORKFLOW_REF="example/harness/.github/workflows/monitor-upstream.yml@refs/heads/main")
         result = self.cli("--root", str(self.harness), "--output-dir", str(self.root / "report"),
                           "--issue-repo", "example/harness", env=env)

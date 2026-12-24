@@ -23,7 +23,7 @@ if arguments[:2] == ["api", "graphql"]:
     snapshots = scenario["snapshots"]
     snapshot = snapshots[min(count, len(snapshots) - 1)]
     if scenario.get("head_from_remote"):
-        result = subprocess.run(["git", "--git-dir", scenario["remote"], "rev-parse",
+        result = subprocess.run([os.environ["PR_TEST_GIT"], "--git-dir", scenario["remote"], "rev-parse",
                                  "refs/heads/actual-topic"], capture_output=True, text=True)
         if result.returncode == 0:
             snapshot["headRefOid"] = result.stdout.strip()

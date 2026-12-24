@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -298,9 +299,53 @@ class WorkerTests(unittest.TestCase):
 
     def test_lock_returns_quiet(self):
         with (self.root / "review.lock").open("a") as held:
-            review.fcntl.flock(held, review.fcntl.LOCK_EX | review.fcntl.LOCK_NB)
+            self.assertTrue(review.try_lock(held))
             self.assertEqual("quiet", self.run_review().kind)
         self.assertEqual(0, self.models)
+        self.assertEqual("published", self.run_review().kind)
+
+    def test_native_lock_excludes_other_processes_until_close(self):
+        script = ("import sys; from pathlib import Path; "
+                  "sys.path.insert(0, sys.argv[1]); import review_upstream as review; "
+                  "lock = Path(sys.argv[2]).open('a'); "
+                  "sys.exit(0 if review.try_lock(lock) else 1)")
+        path = self.root / "review.lock"
+
+        def attempt():
+            result = subprocess.run([sys.executable, "-c", script, str(SCRIPTS), str(path)],
+                                    capture_output=True, timeout=10)
+            self.assertEqual(b"", result.stderr)
+            return result.returncode
+
+        with path.open("a") as held:
+            self.assertTrue(review.try_lock(held))
+            self.assertEqual(1, attempt())
+        self.assertEqual(0, attempt())
+
+    def test_exclusive_lock_waits_for_another_process(self):
+        script = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+                  "import review_upstream as review; "
+                  "lock = Path(sys.argv[2]).open('a'); Path(sys.argv[3]).touch(); "
+                  "review.lock_exclusive(lock); print('acquired')")
+        path, ready = self.root / "adoption.lock", self.root / "ready"
+        child = None
+        try:
+            with path.open("a") as held:
+                review.lock_exclusive(held)
+                child = subprocess.Popen([sys.executable, "-c", script, str(SCRIPTS), str(path), str(ready)],
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                deadline = time.monotonic() + 10
+                while not ready.exists() and child.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(ready.exists())
+                time.sleep(0.2)
+                self.assertIsNone(child.poll())
+            stdout, stderr = child.communicate(timeout=10)
+            self.assertEqual((0, b"acquired", b""), (child.returncode, stdout.strip(), stderr))
+        finally:
+            if child is not None and child.poll() is None:
+                child.kill()
+                child.communicate()
 
     def test_no_issue_or_closed_issue_skips_analysis(self):
         self.client.issue["state"] = "closed"
@@ -484,12 +529,19 @@ class ValidationTests(unittest.TestCase):
 
 class InstallerTests(unittest.TestCase):
     def test_units_quote_paths_with_spaces_and_preserve_dollar_percent(self):
-        service, timer = installer.render_units(Path('/opt/bundle with space'), Path('/var/review $%'),
-            Path('/opt/bin/codex'), Path('/usr/bin/python3'), Path('/usr/bin/gh'),
-            repository="fixture/harness", model="gpt-6.1-sol", path="/usr/bin")
-        self.assertIn('"/opt/bundle with space/review_upstream.py"', service)
-        self.assertIn('"/var/review $$%%"', service)
-        self.assertIn("TMPDIR=/var/review $%%/scratch", service)
+        self.assertEqual('"/opt/bundle with space/review_upstream.py"',
+                         installer.quote("/opt/bundle with space/review_upstream.py", expand_dollar=True))
+        self.assertEqual('"/var/review $$%%"', installer.quote("/var/review $%", expand_dollar=True))
+        self.assertEqual('"TMPDIR=/var/review $%%/scratch"', installer.quote("TMPDIR=/var/review $%/scratch"))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            runtime, state = root / "bundle with space", root / "review $%"
+            service, timer = installer.render_units(runtime, state, root / "codex", Path(sys.executable),
+                root / "gh", repository="fixture/harness", model="gpt-6.1-sol", path="/usr/bin")
+            self.assertIn(installer.quote(runtime / "review_upstream.py", expand_dollar=True), service)
+            self.assertIn(installer.quote(state, expand_dollar=True), service)
+            self.assertIn(installer.quote("TMPDIR=" + str(state / "scratch")), service)
+            self.assertIn("$$%%", service)
         self.assertIn("Persistent=true", timer)
         self.assertIn("OnCalendar=*:0/15", timer)
 
@@ -501,9 +553,13 @@ class InstallerTests(unittest.TestCase):
             codex = tools / "codex"
             decoy = tools / "gh"
             selected = root / "selected gh wrapper"
-            codex.write_text("#!/bin/sh\nexit 25\n")
-            decoy.write_text("#!/bin/sh\nexit 26\n")
-            selected.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$CALL_LOG"\necho "[]"\n')
+            codex.write_text("unused codex")
+            decoy.write_text("unused gh")
+            selected.write_text("selected gh")
+            gh_script = root / "gh.py"
+            gh_script.write_text("import os, sys\nfrom pathlib import Path\n"
+                                 "Path(os.environ['CALL_LOG']).write_text('\\n'.join(sys.argv[1:]))\n"
+                                 "print('[]')\n")
             for exe in (codex, decoy, selected):
                 exe.chmod(0o755)
             installer.stage(root / "runtime", root / "state", root / "units", codex,
@@ -513,8 +569,11 @@ class InstallerTests(unittest.TestCase):
             installed_path = shlex.split(next(line.removeprefix("Environment=") for line in service
                                                if line.startswith('Environment="PATH=')))[0].removeprefix("PATH=")
             log = root / "invocation"
-            result = subprocess.run(command, capture_output=True, text=True,
-                                    env={**os.environ, "PATH": installed_path, "CALL_LOG": str(log)})
+            launcher = SCRIPTS / "tests/fixtures/upstream_cli_launcher.py"
+            result = subprocess.run([sys.executable, str(launcher), *command[1:]], capture_output=True, text=True,
+                                    env={**os.environ, "PATH": installed_path, "CALL_LOG": str(log),
+                                         "UPSTREAM_TEST_GH_COMMAND": str(selected),
+                                         "UPSTREAM_TEST_GH_SCRIPT": str(gh_script)})
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertIn("No actionable queue", result.stdout)
             self.assertIn("repos/fixture/harness/issues?", log.read_text())
@@ -663,7 +722,12 @@ class EvidenceTests(RepositoryFixture):
     def test_symlink_local_evidence_is_rejected_not_followed(self):
         entrypoint = self.harness / "skills/sample/SKILL.md"
         entrypoint.unlink()
-        entrypoint.symlink_to("/example/unreadable")
+        try:
+            entrypoint.symlink_to("unreadable")
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable")
+            raise
         self.commit_harness()
         with self.assertRaises(monitor.MonitorError) as raised:
             self.gather()

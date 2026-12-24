@@ -216,7 +216,8 @@ def audit(repository, base, usage_path=None, use_github=False, sizes=False):
     for index, record in enumerate(records):
         path = Path(record["path"])
         resolved = path.resolve()
-        row = {**record, "primary": index == 0, "current": resolved == repo or caller.is_relative_to(resolved),
+        row = {**record, "path": str(resolved), "primary": index == 0,
+               "current": resolved == repo or caller.is_relative_to(resolved),
                "tracked": [], "untracked": [], "ignored": [], "populated_submodules": [],
                "prs": None, "merged": False, "merge_evidence": None, "age_days": None,
                "size_bytes": None, "errors": [], "usage": usage.get(str(resolved))}

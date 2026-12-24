@@ -4,13 +4,24 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
+
+from fixtures.bash_support import bash_executable, bash_path
 
 
 PUBLISH = Path(__file__).resolve().parents[1] / "publish_release.sh"
 TAG = "v0.1.0"
 REPO = "fixture/harness"
+
+RUN_PUBLISH = """\
+if [[ ${RELEASE_GH_LOADED:-} != 1 ]] || ! declare -F gh >/dev/null; then
+    echo 'Local gh fixture did not load' >&2
+    exit 1
+fi
+source "$@"
+"""
 
 GH = """#!/usr/bin/env python3
 import json, os, subprocess, sys
@@ -20,7 +31,7 @@ root = Path(os.environ["RELEASE_FIXTURE"])
 record = root / "release"
 args = sys.argv[1:]
 mode = os.environ.get("GH_FIXTURE_MODE")
-with (root / "calls").open("a") as log:
+with (root / "calls").open("a", encoding="utf-8") as log:
     log.write(json.dumps(args) + "\\n")
 if args[:2] == ["api", "--paginate"]:
     assert args[2:4] == ["repos/fixture/harness/releases?per_page=100", "--jq"]
@@ -28,7 +39,7 @@ if args[:2] == ["api", "--paginate"]:
     if mode == "unavailable":
         sys.exit(1)
     if record.exists():
-        print(record.read_text())
+        sys.stdout.buffer.write((record.read_text(encoding="utf-8") + "\\n").encode())
 elif args[:2] == ["api", "repos/fixture/harness/releases/tags/v0.1.0"]:
     assert args[2:] == ["--jq", "[.draft, .prerelease] | @tsv"]
     if not record.exists():
@@ -37,10 +48,11 @@ elif args[:2] == ["api", "repos/fixture/harness/releases/tags/v0.1.0"]:
     if mode == "delayed" and not first_read.exists():
         first_read.touch()
         sys.exit(1)
-    print(record.read_text())
+    sys.stdout.buffer.write((record.read_text(encoding="utf-8") + "\\n").encode())
 elif args[:2] == ["release", "create"]:
-    assert args[2:] == ["v0.1.0", "--repo", "fixture/harness", "--verify-tag",
-                        "--title", "v0.1.0", "--notes-file", str(root / "notes")]
+    assert args[2:-1] == ["v0.1.0", "--repo", "fixture/harness", "--verify-tag",
+                          "--title", "v0.1.0", "--notes-file"]
+    assert Path(args[-1]).resolve() == (root / "notes").resolve()
     assert not record.exists()
     if mode == "interrupted":
         sys.exit(1)
@@ -58,9 +70,14 @@ else:
 
 class PublishReleaseTests(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
+        temp = tempfile.TemporaryDirectory(prefix="release fixture ")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.upper().startswith(("GIT_", "GH_", "GITHUB_", "BASH_FUNC_", "RELEASE_"))
+                    and key.upper() not in ("BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS")}
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                        GIT_ALLOW_PROTOCOL="file", GIT_TERMINAL_PROMPT="0")
         self.git("init", "--bare", "origin")
         self.git("init", "work")
         self.git("-C", "work", "config", "user.email", "fixture@example.invalid")
@@ -70,20 +87,27 @@ class PublishReleaseTests(unittest.TestCase):
         self.earlier = self.git("-C", "work", "rev-parse", "HEAD")
         self.git("-C", "work", "commit", "--allow-empty", "-m", "release")
         self.head = self.git("-C", "work", "rev-parse", "HEAD")
-        (self.root / "gh").write_text(GH)
-        (self.root / "gh").chmod(0o755)
+        (self.root / "gh.py").write_text(GH, encoding="utf-8", newline="\n")
+        (self.root / "bash-env").write_text(
+            'gh() { "$RELEASE_PYTHON" "$RELEASE_GH_SCRIPT" "$@"; }\nRELEASE_GH_LOADED=1\n',
+            encoding="utf-8", newline="\n")
         self.notes = self.root / "notes"
-        self.notes.write_text("### Changes\n\n- Preserve notes with UTF-8: café.\n")
+        self.notes.write_text("### Changes\n\n- Preserve notes with UTF-8: café.\n", encoding="utf-8")
 
     def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True,
+        return subprocess.run(["git", *args], cwd=self.root, env=self.env, check=True, capture_output=True,
                               text=True).stdout.strip()
 
-    def publish(self, mode="", status=0, sha=None, version=TAG, notes=None):
-        env = {**os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
-               "GH_REPO": REPO, "GH_FIXTURE_MODE": mode, "RELEASE_FIXTURE": str(self.root),
-               "EARLIER_SHA": self.earlier}
-        result = subprocess.run(["bash", str(PUBLISH), version, sha or self.head, str(notes or self.notes)],
+    def publish(self, mode="", status=0, sha=None, version=TAG, notes=None, bash_env=None, extra_env=None):
+        env = {**self.env, "BASH_ENV": bash_path(bash_env or self.root / "bash-env"), "GH_REPO": REPO,
+               "GH_FIXTURE_MODE": mode, "RELEASE_FIXTURE": str(self.root), "EARLIER_SHA": self.earlier,
+               "RELEASE_PYTHON": bash_path(sys.executable), "RELEASE_GH_SCRIPT": bash_path(self.root / "gh.py"),
+               **(extra_env or {})}
+        # Git Bash's igncr handles Git's Windows checkout line endings.
+        options = ["-o", "igncr"] if os.name == "nt" else []
+        result = subprocess.run([bash_executable(), *options, "-c", RUN_PUBLISH, "release-fixture",
+                                 bash_path(PUBLISH), version, sha or self.head,
+                                 bash_path(notes or self.notes)],
                                 cwd=self.root / "work", env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result
@@ -91,6 +115,27 @@ class PublishReleaseTests(unittest.TestCase):
     def creates(self):
         return sum(json.loads(line)[:2] == ["release", "create"]
                    for line in (self.root / "calls").read_text().splitlines())
+
+    def test_missing_fake_gh_cannot_fall_back_to_path(self):
+        directory = self.root / "sentinel"
+        directory.mkdir()
+        sentinel = directory / "gh"
+        sentinel.write_text('#!/bin/sh\nprintf called > "$RELEASE_SENTINEL"\nexit 99\n',
+                            encoding="utf-8", newline="\n")
+        sentinel.chmod(0o755)
+        marker = self.root / "sentinel-called"
+        sentinel_env = {**self.env, "PATH": str(directory), "RELEASE_SENTINEL": bash_path(marker)}
+        probe = subprocess.run([bash_executable(), "-c", "gh"], env=sentinel_env, capture_output=True)
+        self.assertEqual(probe.returncode, 99, probe.stderr)
+        self.assertTrue(marker.exists())
+        marker.unlink()
+        result = self.publish(status=1, bash_env=self.root / "missing-bash-env",
+                              extra_env={"PATH": str(directory) + os.pathsep + self.env["PATH"],
+                                         "RELEASE_SENTINEL": bash_path(marker)})
+        self.assertIn("Local gh fixture did not load", result.stderr)
+        self.assertFalse(marker.exists())
+        self.assertFalse((self.root / "calls").exists())
+        self.assertEqual(self.git("--git-dir=origin", "tag"), "")
 
     def test_new_release_targets_checked_head_and_replay_is_quiet(self):
         self.git("-C", "work", "tag", "-a", "other", "-m", "not part of release")
