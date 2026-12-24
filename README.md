@@ -8,7 +8,7 @@ Project-specific instructions stay in their projects.
 
 Run deterministic preflight before a bounded policy-authorised review. Recheck inputs after transport and after repair. 28 focused tests passed in the implementation worktree. Independent re-review and full validation remain open. [Current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md)
 
-**Engineering assurance** · [Branch purposes and next steps](.scratch/issues/ASSURANCE-BRANCHES.md) · [11 prioritised engineering tickets](.scratch/issues/ASSURANCE.md) · [Review handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-handover/.scratch/issues/ASSURANCE-HANDOVER.md)
+**[Reproduce this branch in a fresh checkout](REVIEW-SETUP.md)** · [AH-6.8](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/engineering-assurance-2026-12-22/.scratch/issues/tickets/6/6.8.md) · [Current ticket queue](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/engineering-assurance-2026-12-22/.scratch/issues/ASSURANCE.md) · [All implementation branches](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/engineering-assurance-2026-12-22/.scratch/issues/ASSURANCE-BRANCHES.md) · [Agent checkpoints](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md#agent-checkpoints)
 
 ## Install skills
 
