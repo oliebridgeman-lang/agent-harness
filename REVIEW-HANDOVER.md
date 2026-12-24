@@ -2,13 +2,15 @@
 
 ## Current review status
 
-**24 December · Saved for owner review.** [Proposed branch retirements](BRANCH-RETIREMENT.md) cover 44 of 65 remote heads. No deletion is approved. Only the reconciled roadmap under `.scratch` is approved for main. Every feature still needs validation, review and a separate owner decision.
+**24 December · Paused for owner review.** [The authoritative roadmap](https://github.com/oliebridgeman-lang/agent-harness/blob/main/.scratch/issues/ASSURANCE.md) landed in main at `4df1703`. Only 23 ticket documents changed. No feature merge or branch deletion was approved. The owner reviews the branch inventory in chat. Start new work from current main with one branch per feature. Retire only the completed scope in the owner-approved merge after demonstrating improvement, passing required tests and independent review, and preserving evidence in harness documentation.
 
-- AH-6.5 `3388870` with guide `b87b96d` passed independent guard (6) and publication (26) tests. The implementer also reported 14 receipt and 18 orchestration passes. The host must isolate credentials and trusted pins from the caller. Keep live automatic landing disabled pending evidence of that boundary and protected-queue enforcement. Full discovery remains outstanding.
-- AH-6.6 `61a87f3` with guide `cc47ee5` passed 14/14 independent Windows checks, including the Node gate. Unchanged feature behavior, fixture failures and ignored CLI results no longer qualify. Full discovery pending.
-- AH-6.8 `52b34af` with guide `a2fb92e` passed 31 focused tests and the 53-skill validator. Offline probes rejected unbound cases, missing evidence and duplicate calls. Full Windows discovery **failed** with 526 run, 71 failures, 35 errors and 31 skips. Investigate local Git and Bash fixture access in disposable checkouts and rerun. Host disclosure approval and durable v2 ledger storage remain necessary.
+Luna independent checks, Sol review and coordinator review leave these features on hold. These results supersede the historical snapshots below.
 
-Historical snapshots below are for reproduction only. No paid evaluations. Count delegation and retries per independently verified outcome. Unknown cost remains unknown.
+- AH-6.5 `3388870` with guide `b87b96d` passed independent guard (6) and publication (26) tests. The implementer reported 14 receipt and 18 orchestration passes. Full discovery remains outstanding. Demonstrate that a protected host isolates credentials and trusted pins from the caller and enforces the protected queue before live use.
+- AH-6.6 `61a87f3` with guide `cc47ee5` passed 14 focused Windows tests. Full discovery at `cc47ee5` **failed** with 522 run, 13 failures, 2 errors and 28 skips. Isolate Git submodule exit 66 in acceptance tests and reproduce the upstream review failures separately. Recheck both individual cases and the entire suite.
+- AH-6.8 `52b34af` with guide `a2fb92e` passed 31 focused tests. Full Windows discovery **failed** with 526 run, 71 failures, 35 errors and 31 skips. Investigate Git and Bash fixture access in disposable environments. Host disclosure approval and durable v2 ledger storage remain required.
+
+The roadmap validator passed for 53 skills and the maintenance index. A separate discovery attempt on the ticket branch showed failures and lost its final counts. No feature receives credit from that attempt. Linux and macOS remain unverified. Keep fake transports, separate reports per revision and host, and no paid trials.
 
 ## Reproduce in a fresh checkout
 
