@@ -519,8 +519,69 @@ for process in launched:
             self.assertEqual(unit["overlapping_unconfirmed_owners"], ["owner-2"])
             self.assertIn("overlapping owners", unit["next_safe_action"])
 
+    def test_former_owners_and_scopes_remain_reserved_until_fresh_stop(self):
+        self.call("unit", "add", "u2", "--track", "build")
+        self.call("unit", "set", "u2", "--state", "building")
+        self.metadata["units"].append(self.unit("u2", "owner-2", "worktree-A"))
+        self.save_checkpoint()
+        self.metadata["units"][0]["work_scope"] = ["worktree-B"]
+        self.save_checkpoint()
+        self.metadata["units"][0]["owner_id"] = "owner-3"
+        self.save_checkpoint()
+        self.metadata["units"][0]["work_scope"] = ["worktree-C"]
+        self.save_checkpoint()
+        stopped = [{"id": owner, "state": "stopped", "writer_stopped": True}
+                   for owner in ("owner-2", "owner-3")]
+        for former in ([], [{"id": "owner-1", "state": "running", "writer_stopped": False}],
+                       [{"id": "owner-1", "state": "completed", "writer_stopped": False}]):
+            with self.subTest(former=former):
+                host = self.host_state(owners=stopped + former)
+                before = self.inventory()
+                units = self.call("pickup", "--host-state", host)["units"]
+                self.assertFalse(units[1]["same_scope_replacement_allowed"])
+                self.assertIn("owner-1", units[1]["overlapping_unconfirmed_owners"])
+                self.assertEqual(before, self.inventory())
+        stopped.append({"id": "owner-1", "state": "stopped", "writer_stopped": True})
+        units = self.call("pickup", "--host-state", self.host_state(owners=stopped))["units"]
+        self.assertTrue(units[1]["same_scope_replacement_allowed"])
 
+    def test_removed_unit_does_not_remove_its_writer_reservation(self):
+        self.call("unit", "add", "u2", "--track", "build")
+        self.call("unit", "set", "u2", "--state", "building")
+        self.metadata["units"].append(self.unit("u2", "owner-2", "worktree-A"))
+        self.save_checkpoint()
+        self.metadata["units"].pop(0)
+        rows = orch.read_table(self.store / "units.tsv", orch.UNIT_FIELDS)
+        orch.write_table(self.store / "units.tsv", orch.UNIT_FIELDS, rows[1:])
+        self.save_checkpoint()
+        host = self.host_state(owners=[{"id": "owner-1", "state": "running", "writer_stopped": False},
+                                       {"id": "owner-2", "state": "stopped", "writer_stopped": True}])
+        unit = self.call("pickup", "--host-state", host)["units"][0]
+        self.assertFalse(unit["same_scope_replacement_allowed"])
+        self.assertEqual(unit["overlapping_unconfirmed_owners"], ["owner-1"])
 
+    def test_pending_external_action_reserves_each_scope_until_receipt(self):
+        for unit_id, scope in (("u2", "worktree-A"), ("u3", "worktree-B"), ("u4", "other")):
+            self.call("unit", "add", unit_id, "--track", "build")
+            self.call("unit", "set", unit_id, "--state", "building")
+            self.metadata["units"].append(self.unit(unit_id, "owner-1", scope))
+        publish = {"id": "publish", "kind": "external", "status": "pending", "receipt": None}
+        writer = self.metadata["units"][0]
+        writer["next_actions"] = [publish]
+        self.save_checkpoint()
+        writer["work_scope"] = ["worktree-B"]
+        self.save_checkpoint()
+        writer["work_scope"] = ["worktree-C"]
+        self.save_checkpoint()
+        host = self.host_state()
+        before = self.inventory()
+        units = self.call("pickup", "--host-state", host)["units"]
+        self.assertEqual([unit["id"] for unit in units if unit["same_scope_replacement_allowed"]], ["u4"])
+        self.assertEqual(before, self.inventory())
+        publish.update(status="completed", receipt="published")
+        self.save_checkpoint()
+        units = self.call("pickup", "--host-state", host)["units"]
+        self.assertEqual([unit["id"] for unit in units if unit["same_scope_replacement_allowed"]], ["u1", "u2", "u3", "u4"])
 
     def test_pending_dispatch_holds_shared_branch_and_releases_after_reconciliation(self):
         for unit_id in ("u2", "u3"):
@@ -665,6 +726,24 @@ for process in launched:
                 self.assertIn("observe existing owner", units[0]["next_safe_action"])
                 self.assertFalse(units[1]["same_scope_replacement_allowed"])
 
+    def test_unknown_and_held_states_never_dispatch_from_legacy_rows(self):
+        host = self.host_state()
+        for state in ("abandoned", "zombie-reconciled", "abandonded", "blocked", "needs-human", " ", "future-state", "pending", "needs-verify"):
+            with self.subTest(state=state):
+                if state in ("abandonded", " ", "future-state"):
+                    self.call("unit", "set", "u1", "--state", state, code=1)
+                rows = orch.read_table(self.store / "units.tsv", orch.UNIT_FIELDS)
+                rows[0]["state"] = state
+                orch.write_table(self.store / "units.tsv", orch.UNIT_FIELDS, rows)
+                before = self.inventory()
+                result = self.call("pickup", "--host-state", host)
+                self.assertFalse(result["units"][0]["same_scope_replacement_allowed"])
+                self.assertEqual(result, self.call("pickup", "--host-state", host))
+                self.assertEqual(before, self.inventory())
+        self.call("unit", "set", "u1", "--state", "building")
+        self.assertTrue(self.call("pickup", "--host-state", host)["units"][0]["same_scope_replacement_allowed"])
+        self.call("gate", "park", "hold", "--unit", "u1", "--question", "Continue?", "--options", "yes,no", "--default", "no")
+        self.assertFalse(self.call("pickup", "--host-state", host)["units"][0]["same_scope_replacement_allowed"])
 
     def test_late_worker_report_cannot_complete_a_failed_unit_in_either_order(self):
         for worker_first in (False, True):

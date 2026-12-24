@@ -27,6 +27,10 @@ LEDGER_FIELDS = PREVIOUS_LEDGER_FIELDS + ("review_claim",)
 POINTER_FIELDS = ("ts", "agent", "unit", "status", "report")
 VERDICTS = ("live-ui-verified", "unit-test-verified", "type-check-only",
             "verifier-blocked", "verifier-failed")
+COMPLETION_STATES = {"done", "completed", "landed", "merged"}
+RELEASED_STATES = {"abandoned", "zombie-reconciled"}
+UNIT_STATES = COMPLETION_STATES | RELEASED_STATES | {
+    "pending", "building", "needs-verify", "blocked", "needs-human"}
 
 
 class StoreError(Exception):
@@ -653,6 +657,8 @@ def operate(args, store):
             elif row is None:
                 raise Missing(f"unit {unit_id} not found")
             if args.action == "set":
+                if args.state not in UNIT_STATES:
+                    raise StoreError(f"unknown unit state {args.state!r}; use a documented state")
                 for key in ("state", "branch", "pr", "sha"):
                     value = getattr(args, key)
                     if value is not None:
@@ -845,16 +851,23 @@ def writable_scopes(units, snapshot):
     return scopes
 
 
-def pending_dispatch_scopes(units, scopes, previous):
+def pending_action_scopes(units, scopes, previous, kind):
     reservations = {}
     for unit in units:
         unit_id = unit["id"]
         prior = previous.get(unit_id, {})
-        actions = {action["id"]: prior.get(action["id"], sorted(scopes[unit_id]))
-                   for action in unit["next_actions"] if action["kind"] == "dispatch" and action["status"] == "pending"}
+        actions = {action["id"]: sorted(scopes[unit_id].union(prior.get(action["id"], [])))
+                   for action in unit["next_actions"] if action["kind"] == kind and action["status"] == "pending"}
         if actions:
             reservations[unit_id] = actions
     return reservations
+
+
+def owner_scope_history(units, scopes, previous):
+    owners = {owner: set(resources) for owner, resources in previous.items()}
+    for unit in units:
+        owners.setdefault(unit["owner_id"], set()).update(scopes[unit["id"]])
+    return owners
 
 
 def recovery_metadata(value):
@@ -944,8 +957,8 @@ def validate_saved_snapshot(value):
             raise StoreError(f"checkpoint snapshot.{field} must be a list")
         keys = []
         for row in value[field]:
-            if field == "ledger" and isinstance(row, dict) and set(row) == set(LEGACY_LEDGER_FIELDS):
-                shape(row, LEGACY_LEDGER_FIELDS, f"checkpoint snapshot.{field} row")
+            if field == "ledger" and isinstance(row, dict) and set(row) in (set(LEGACY_LEDGER_FIELDS), set(PREVIOUS_LEDGER_FIELDS)):
+                shape(row, tuple(row), f"checkpoint snapshot.{field} row")
             else:
                 shape(row, fields, f"checkpoint snapshot.{field} row")
             if any(not isinstance(item, str) for item in row.values()):
@@ -990,23 +1003,37 @@ def validate_saved_snapshot(value):
 def read_checkpoint(path):
     saved = read_json(path)
     fields = RECOVERY_FIELDS | {"captured_at", "snapshot"}
-    if isinstance(saved, dict) and "dispatch_scopes" in saved:
-        fields.add("dispatch_scopes")
+    if isinstance(saved, dict):
+        fields.update(set(saved) & {"dispatch_scopes", "external_scopes", "owner_scopes"})
     shape(saved, fields, "saved checkpoint")
     metadata = recovery_metadata({field: saved[field] for field in RECOVERY_FIELDS})
     text_value(saved["captured_at"], "checkpoint captured_at")
     validate_saved_snapshot(saved["snapshot"])
     scopes = writable_scopes(metadata["units"], saved["snapshot"])
-    pending = pending_dispatch_scopes(metadata["units"], scopes, {})
-    if "dispatch_scopes" in saved:
-        reservations = saved["dispatch_scopes"]
-        shape(reservations, pending, "dispatch_scopes")
-        for unit_id, actions in pending.items():
-            shape(reservations[unit_id], actions, f"dispatch_scopes.{unit_id}")
-            for resources in reservations[unit_id].values():
-                string_list(resources, "dispatch resources", nonempty=True)
-        pending = reservations
-    return saved, metadata, scopes, pending
+    pending = {}
+    for kind in ("dispatch", "external"):
+        field = f"{kind}_scopes"
+        expected = pending_action_scopes(metadata["units"], scopes, {}, kind)
+        previous = saved.get(field, {})
+        if field in saved:
+            shape(previous, expected, field)
+            for unit_id, actions in expected.items():
+                shape(previous[unit_id], actions, f"{field}.{unit_id}")
+                for resources in previous[unit_id].values():
+                    string_list(resources, f"{kind} resources", nonempty=True)
+        for unit_id, actions in pending_action_scopes(metadata["units"], scopes, previous, kind).items():
+            pending.setdefault(unit_id, {}).update(actions)
+    owners = saved.get("owner_scopes", {})
+    if "owner_scopes" in saved:
+        if not isinstance(owners, dict):
+            raise StoreError("owner_scopes must be an object")
+        for owner, resources in owners.items():
+            text_value(owner, "owner_scopes owner")
+            string_list(resources, "owner resources", nonempty=True)
+        for unit in metadata["units"]:
+            if not scopes[unit["id"]].issubset(owners.get(unit["owner_id"], [])):
+                raise StoreError("owner_scopes omits a current owner's resources")
+    return saved, metadata, scopes, pending, owner_scope_history(metadata["units"], scopes, owners)
 
 
 def checkpoint(args, store):
@@ -1014,15 +1041,21 @@ def checkpoint(args, store):
     snapshot = stable_snapshot(store)
     if {row["id"] for row in snapshot["units"]} != {row["id"] for row in metadata["units"]}:
         raise StoreError("checkpoint units must match every current units.tsv ID")
-    if snapshot["frontier"].get("repository", metadata["repository"]["name"]) != metadata["repository"]["name"]:
+    if not same_repository(snapshot["frontier"].get("repository", metadata["repository"]["name"]), metadata["repository"]["name"]):
         raise StoreError("checkpoint repository differs from the saved frontier")
     previous_path = store / "checkpoint.json"
-    prior_scopes = {}
+    prior_scopes, prior_owners = {}, {}
     if previous_path.exists():
-        _, previous_metadata, _, prior_scopes = read_checkpoint(previous_path)
-        if previous_metadata["repository"] != metadata["repository"] or previous_metadata["program"] != metadata["program"]:
+        _, previous_metadata, _, prior_scopes, prior_owners = read_checkpoint(previous_path)
+        previous_repo, current_repo = previous_metadata["repository"], metadata["repository"]
+        if (not same_repository(previous_repo["name"], current_repo["name"]) or previous_repo["path"] != current_repo["path"]
+                or previous_metadata["program"] != metadata["program"]):
             raise StoreError("checkpoint cannot replace a different program or repository identity")
         old_units = {row["id"]: row for row in previous_metadata["units"]}
+        current_ids = {unit["id"] for unit in metadata["units"]}
+        if any(action["status"] == "pending" for unit_id, unit in old_units.items() if unit_id not in current_ids
+               for action in unit["next_actions"]):
+            raise StoreError("checkpoint cannot remove a unit with pending actions; reconcile its receipts")
         for unit in metadata["units"]:
             old = old_units.get(unit["id"])
             if not old:
@@ -1040,8 +1073,11 @@ def checkpoint(args, store):
                 elif action["status"] == "pending" and new["status"] == "planned":
                     raise StoreError("checkpoint cannot regress a pending action; reconcile its receipt")
     scopes = writable_scopes(metadata["units"], snapshot)
-    reservations = pending_dispatch_scopes(metadata["units"], scopes, prior_scopes)
-    value = {**metadata, "captured_at": now(), "snapshot": snapshot, "dispatch_scopes": reservations}
+    owners = owner_scope_history(metadata["units"], scopes, prior_owners)
+    value = {**metadata, "captured_at": now(), "snapshot": snapshot,
+             "owner_scopes": {owner: sorted(resources) for owner, resources in owners.items()}}
+    for kind in ("dispatch", "external"):
+        value[f"{kind}_scopes"] = pending_action_scopes(metadata["units"], scopes, prior_scopes, kind)
     atomic_write(store / "checkpoint.json", json.dumps(value, indent=2) + "\n")
     return value
 
@@ -1189,13 +1225,13 @@ def recovery_prs(metadata, snapshot, repo, historical):
 
 
 def pickup(args, store):
-    saved, metadata, scopes, reservations = read_checkpoint(store / "checkpoint.json")
+    saved, metadata, scopes, reservations, owner_scopes = read_checkpoint(store / "checkpoint.json")
     current = stable_snapshot(store)
-    if current["frontier"].get("repository", metadata["repository"]["name"]) != metadata["repository"]["name"]:
+    if not same_repository(current["frontier"].get("repository", metadata["repository"]["name"]), metadata["repository"]["name"]):
         raise StoreError("checkpoint repository differs from current durable frontier")
     repo = Path(metadata["repository"]["path"])
     prs = recovery_prs(metadata, current, repo, saved["snapshot"])
-    owners, host_error, host_expires = host_observation(args, {row["owner_id"] for row in metadata["units"]}, repo)
+    owners, host_error, host_expires = host_observation(args, set(owner_scopes), repo)
     authors = author_policy(args.author)
     trusted = set(args.trusted_reviewer or [])
     old_prs = {row["pr"]: row for row in saved["snapshot"]["frontier"]["prs"]}
@@ -1204,8 +1240,7 @@ def pickup(args, store):
     live_units = {row["id"]: row for row in current["units"]}
     unreconciled_scopes = [row["id"] for row in current["units"]
                            if row["id"] not in old_units or row["branch"] != old_units[row["id"]]["branch"]]
-    dispatch_scopes = {unit_id: scopes[unit_id].union(*actions.values())
-                       for unit_id, actions in reservations.items()}
+    action_scopes = {unit_id: scopes[unit_id].union(*actions.values()) for unit_id, actions in reservations.items()}
     retained = [row for bucket in current["inbox"].values() for row in bucket["pointers"]]
     historical = [row for bucket in saved["snapshot"]["inbox"].values() for row in bucket["pointers"]]
     units = []
@@ -1217,12 +1252,12 @@ def pickup(args, store):
                           "active" if owner and owner["state"] in ACTIVE_OWNERS else "unknown")
         stopped = classification == "terminal" and owner["writer_stopped"]
         overlapping = []
-        for other in metadata["units"]:
-            if other["owner_id"] == unit["owner_id"] or scopes[other["id"]].isdisjoint(scopes[unit["id"]]):
+        for other, reserved in owner_scopes.items():
+            if other == unit["owner_id"] or reserved.isdisjoint(scopes[unit["id"]]):
                 continue
-            writer = owners.get(other["owner_id"])
+            writer = owners.get(other)
             if not writer or writer["state"] not in TERMINAL_OWNERS or not writer["writer_stopped"]:
-                overlapping.append(other["owner_id"])
+                overlapping.append(other)
         number = int(live["pr"]) if live and live["pr"] else None
         observed = prs.get(number)
         same_pr = bool(old and live and old["pr"] == live["pr"])
@@ -1253,8 +1288,8 @@ def pickup(args, store):
                           if gate.get("Unit") not in live_units or gate["Unit"] == unit["id"]]
         open_gates = [gate for gate in operator_gates if gate["Status"] == "open"]
         replacement_allowed = False
-        shared_dispatches = sorted(unit_id for unit_id, reserved in dispatch_scopes.items()
-                                   if unit_id != unit["id"] and not reserved.isdisjoint(scopes[unit["id"]]))
+        shared_actions = sorted(unit_id for unit_id, reserved in action_scopes.items()
+                                if unit_id != unit["id"] and not reserved.isdisjoint(scopes[unit["id"]]))
         if merged:
             action = "complete; preserve merged result and do not dispatch"
         elif merge_claim and observed_state in ("OPEN", "CLOSED"):
@@ -1269,7 +1304,9 @@ def pickup(args, store):
             action = "hold; published PR state is unknown"
         elif observed and observed["state"] == "CLOSED":
             action = "hold; reconcile PR closed without merge"
-        elif live["state"] in ("done", "merged", "completed", "landed") and (
+        elif open_gates:
+            action = "hold; reconcile open operator gates before dispatch: " + ", ".join(gate["id"] for gate in open_gates)
+        elif live["state"] in COMPLETION_STATES and (
                 not number or verification in ("unit-test-verified", "live-ui-verified")):
             action = ("preserve completed work and receipts; local completion supplies no independent verification"
                       if not number else "complete; preserve completed work and receipts and do not dispatch")
@@ -1281,16 +1318,16 @@ def pickup(args, store):
             action = "hold; current-head verification is blocked, reconcile the environment before retrying"
         elif classification == "active":
             action = "observe existing owner; do not duplicate dispatch"
-        elif live["state"] in ("abandoned", "zombie-reconciled"):
+        elif live["state"] in RELEASED_STATES:
             action = f"hold; unit is recorded as {live['state']}, do not dispatch"
-        elif open_gates:
-            action = "hold; reconcile open operator gates before dispatch: " + ", ".join(gate["id"] for gate in open_gates)
+        elif live["state"] not in {"building"} | COMPLETION_STATES:
+            action = f"hold; unit state {live['state']!r} requires an explicit transition to building"
         elif unreconciled_scopes:
             action = "hold; checkpoint current owners and writable scopes for units: " + ", ".join(unreconciled_scopes)
         elif overlapping:
             action = "hold or isolate a new writable scope; overlapping owners are not confirmed stopped"
-        elif shared_dispatches:
-            action = "hold; reconcile dispatch for shared scope and rerun pickup: " + ", ".join(shared_dispatches)
+        elif shared_actions:
+            action = "hold; reconcile pending actions or assignments for shared scope and rerun pickup: " + ", ".join(shared_actions)
         elif not stopped:
             action = "hold or isolate a new writable scope; previous writer is not confirmed stopped"
         elif number and verification == "verifier-failed":
@@ -1303,7 +1340,7 @@ def pickup(args, store):
             action = "create fresh owner in confirmed stopped scope with the consolidated packet"
             replacement_allowed = True
         if replacement_allowed:
-            dispatch_scopes[unit["id"]] = scopes[unit["id"]]
+            action_scopes[unit["id"]] = scopes[unit["id"]]
             if operator_gates:
                 action = "only if the recorded operator answers permit reassignment: " + action
         packet = {**unit, "program": metadata["program"], "authorization": metadata["authorization"], "repository": metadata["repository"],

@@ -62,6 +62,12 @@ terminal state when its assignment finishes.
 Pickup never recommends a fresh owner for a unit recorded as `abandoned` or
 `zombie-reconciled`. Its pending dispatch or an owner not confirmed stopped still
 reserves its scope. To resume that unit, set its state to `building` first.
+Only `building` permits ordinary replacement. A completed unit can request fresh
+verification when its open PR lacks a current independent pass. Unknown legacy
+states, `pending`, `needs-verify`, `blocked`, and `needs-human` hold replacement.
+Changing a state never resolves an operator gate or a pending action. A local
+completed unit without a PR preserves its historical result without establishing
+independent verification.
 
 Checkpoint writes `checkpoint.json` atomically under the existing process lock.
 It captures the unit table, exact-head verification ledger, frontier, gates,
@@ -118,12 +124,19 @@ The report includes current store differences, retained completion batches,
 current forge observations, owner classifications, evidence applicability,
 and a consolidated replacement packet with the next safe action.
 Pickup treats a recorded branch as a shared resource alongside the declared
-writable scopes. A pending dispatch holds every replacement that shares any
-of its resources, even when the previous owner has stopped. Checkpoint records
-the branch and writable resources when each dispatch first becomes pending.
-Moving the unit or omitting that action in a refresh keeps its original
-resources reserved until the action has a completed receipt. Older checkpoints
-use the branch and resources from their saved snapshot and unit declaration.
+writable scopes. Checkpoint retains the cumulative resources associated with each
+owner, even when the unit moves, changes owners, or disappears. Pickup requests
+fresh observations for former owners too. A resource remains held while another
+owner's termination is unconfirmed. A fresh terminal observation with
+`writer_stopped: true` permits reuse. The history remains in the checkpoint, so
+later pickups still need fresh proof for those owners.
+
+A pending dispatch or external action holds every replacement that shares any
+of its resources, even when the previous owner has stopped. Checkpoint retains
+the branch and writable resources from each refresh until the action has a
+completed receipt. Omitting the action preserves it. Removing its unit requires
+reconciling the pending receipt first. Older checkpoints use the branch and
+resources available in their saved snapshot and unit declaration.
 Among eligible units, pickup recommends replacements in checkpoint order and
 skips any that overlap an earlier recommendation. Checkpoint each pending dispatch before
 assignment. Reconcile its receipt and current owner, then rerun pickup before
