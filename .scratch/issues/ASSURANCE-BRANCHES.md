@@ -1,14 +1,14 @@
 # Engineering assurance branches
 
-## Separate review branches · 23 December 2026
+## Separate review branches · 24 December 2026
 
 Use the [current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md) and choose one branch below. The merge guard already contains the recovery changes at `7f7f432`. The other branches start at `06f7ca8`. Keep them separate for owner review. No ticket has final sign-off.
 
 | Implementation | Tickets | Reproduction | Remaining work |
 |---|---|---|---|
-| [codex/assurance-6-5](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-5) | [AH-6.5](tickets/6/6.5.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-5/REVIEW-SETUP.md) | Finish the merge guard. Reproduce the interrupted failure with a fake forge and verify zero writes on every denial. |
-| [codex/assurance-6-6](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-6) | [AH-6.6](tickets/6/6.6.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-6/REVIEW-SETUP.md) | Repeat regression proof after the pin change. Verify the same assertion fails on the faulty revision and passes on the fixed revision. |
-| [codex/assurance-6-8](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-8) | [AH-6.8](tickets/6/6.8.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-8/REVIEW-SETUP.md) | Recheck trusted escalation with the counting fake. Verify the post-transport, empty-diff repair and case-ID corrections independently. |
+| [codex/assurance-6-5](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-5) | [AH-6.5](tickets/6/6.5.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-5/REVIEW-SETUP.md) | Guarded publication at b87b96d. Focused fake-forge tests passed; final review and broader validation remain open. |
+| [codex/assurance-6-6](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-6) | [AH-6.6](tickets/6/6.6.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-6/REVIEW-SETUP.md) | Proof correction at 61a87f3, setup cc47ee5. Focused Windows verification passed; full discovery and final review remain open. |
+| [codex/assurance-6-8](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-8) | [AH-6.8](tickets/6/6.8.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-8/REVIEW-SETUP.md) | Correction 52b34af passed independent focused review. Full Windows discovery failed and needs native fixture verification; host disclosure approval remains required. |
 | [codex/assurance-recovery](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-recovery) | [AH-6.2](tickets/6/6.2.md), [AH-6.3](tickets/6/6.3.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-recovery/REVIEW-SETUP.md) | Rerun orchestration and recovery together. Check review provenance, reviewer policy changes and scope reservations. |
 | [codex/assurance-ac6](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-ac6) | [AH-6.9](tickets/6/6.9.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-ac6/REVIEW-SETUP.md) | Repeat the scoring controls and verify that unknown delegated usage cannot create a savings claim. |
 | [codex/assurance-6-7](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-7) | [AH-6.4](tickets/6/6.4.md), [AH-6.7](tickets/6/6.7.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-7/REVIEW-SETUP.md) | Run the filesystem controls where supported. Keep each host’s evidence separate and retain the four Windows holds until exercised. |
@@ -36,7 +36,7 @@ Start with the [11 engineering tickets](ASSURANCE.md) for priority, dependencies
 
 ## Work that has no implementation branch yet
 
-- [AH-6.10](tickets/6/6.10.md) needs a valid comparator and a cost baseline. [AH-6.11](tickets/6/6.11.md) keeps Jev deferred unless residual diagnostic ranking is worth testing.
+- [AH-6.10](tickets/6/6.10.md) is deferred until a valid comparator, real discriminating failure, cost baseline and frozen trial plan exist. [AH-6.11](tickets/6/6.11.md) keeps Jev deferred until measured residual ties and costs justify a separately authorised comparison.
 
 ## Before landing
 

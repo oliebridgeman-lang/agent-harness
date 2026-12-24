@@ -2,7 +2,7 @@
 
 [Branch guide](ASSURANCE-BRANCHES.md) · [Current review handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md) · [Agent checkpoints](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md#agent-checkpoints)
 
-23 December 2026 · Review in progress · [Historical roadmap](ROADMAP.md) · [Issue index](README.md)
+24 December 2026 · Review in progress · [Historical roadmap](ROADMAP.md) · [Issue index](README.md)
 
 **Goal.** Increase independently verified correctness while reducing tokens per accepted change. First let code answer questions it can settle. When the answer is incomplete, preserve the uncertainty and route only the missing decision to the right person or tool.
 
@@ -16,25 +16,25 @@ P0 addresses false completion, unsafe recovery, incorrect refusal and the entry 
 | [AH-6.2](tickets/6/6.2.md) | P0 | Protect independent verdicts from late worker reports | In review | – |
 | [AH-6.3](tickets/6/6.3.md) | P0 | Hold unknown queue states before reassignment | In review | – |
 | [AH-6.4](tickets/6/6.4.md) | P0 | Recognise the same Windows checkout across path aliases | In progress | – |
-| [AH-6.5](tickets/6/6.5.md) | P0 | Require current evidence before automatic landing | Incomplete | 6.1, 6.2 |
-| [AH-6.6](tickets/6/6.6.md) | P1 | Require a discriminating test for a claimed fix | Validation pending | 6.1 |
+| [AH-6.5](tickets/6/6.5.md) | P0 | Require current evidence before automatic landing | Focused validation passed, final review pending | 6.1, 6.2 |
+| [AH-6.6](tickets/6/6.6.md) | P1 | Require a discriminating test for a claimed fix | Focused validation passed, final review pending | 6.1 |
 | [AH-6.7](tickets/6/6.7.md) | P0 | Run a shared test suite on Windows, macOS and Linux | In progress | 6.4 for path checks |
-| [AH-6.8](tickets/6/6.8.md) | P1 | Send only unresolved evidence to an agent | Re-review pending | 6.1 |
+| [AH-6.8](tickets/6/6.8.md) | P1 | Send only unresolved evidence to an agent | Focused review passed, full validation pending | 6.1 |
 | [AH-6.9](tickets/6/6.9.md) | P1 | Build a scored regression corpus and cost baseline | Offline fix in review | – |
-| [AH-6.10](tickets/6/6.10.md) | P2 | Compare scoped skills and selective review | Conditional | 6.8, 6.9 |
+| [AH-6.10](tickets/6/6.10.md) | P2 | Compare scoped skills and selective review | Deferred until inputs and trial triggers pass | 6.8, 6.9 |
 | [AH-6.11](tickets/6/6.11.md) | P3 | Evaluate Jev only for residual diagnostic ranking | Deferred | 6.9, 6.10 |
 
 The first implementation snapshot combines 6.1, 6.2, 6.3, 6.4, 6.7 and the offline part of 6.9. Reconcile the current validation evidence before sign-off. A waiting ticket becomes ready when its named inputs have passing evidence. Conditional and deferred tickets also require their own triggers.
 
-## Separate review branches · 23 December 2026
+## Separate review branches · 24 December 2026
 
 Use the [current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md) and choose one branch below. The merge guard already contains the recovery changes at `7f7f432`. The other branches start at `06f7ca8`. Keep them separate for owner review. No ticket has final sign-off.
 
 | Implementation | Tickets | Reproduction | Remaining work |
 |---|---|---|---|
-| [codex/assurance-6-5](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-5) | [AH-6.5](tickets/6/6.5.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-5/REVIEW-SETUP.md) | Finish the merge guard. Reproduce the interrupted failure with a fake forge and verify zero writes on every denial. |
-| [codex/assurance-6-6](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-6) | [AH-6.6](tickets/6/6.6.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-6/REVIEW-SETUP.md) | Repeat regression proof after the pin change. Verify the same assertion fails on the faulty revision and passes on the fixed revision. |
-| [codex/assurance-6-8](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-8) | [AH-6.8](tickets/6/6.8.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-8/REVIEW-SETUP.md) | Recheck trusted escalation with the counting fake. Verify the post-transport, empty-diff repair and case-ID corrections independently. |
+| [codex/assurance-6-5](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-5) | [AH-6.5](tickets/6/6.5.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-5/REVIEW-SETUP.md) | Guarded publication at b87b96d. Focused fake-forge tests passed; final review and broader validation remain open. |
+| [codex/assurance-6-6](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-6) | [AH-6.6](tickets/6/6.6.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-6/REVIEW-SETUP.md) | Proof correction at 61a87f3, setup cc47ee5. Focused Windows verification passed; full discovery and final review remain open. |
+| [codex/assurance-6-8](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-8) | [AH-6.8](tickets/6/6.8.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-8/REVIEW-SETUP.md) | Correction 52b34af passed independent focused review. Full Windows discovery failed and needs native fixture verification; host disclosure approval remains required. |
 | [codex/assurance-recovery](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-recovery) | [AH-6.2](tickets/6/6.2.md), [AH-6.3](tickets/6/6.3.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-recovery/REVIEW-SETUP.md) | Rerun orchestration and recovery together. Check review provenance, reviewer policy changes and scope reservations. |
 | [codex/assurance-ac6](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-ac6) | [AH-6.9](tickets/6/6.9.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-ac6/REVIEW-SETUP.md) | Repeat the scoring controls and verify that unknown delegated usage cannot create a savings claim. |
 | [codex/assurance-6-7](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-6-7) | [AH-6.4](tickets/6/6.4.md), [AH-6.7](tickets/6/6.7.md) | [Setup and verification](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-6-7/REVIEW-SETUP.md) | Run the filesystem controls where supported. Keep each host’s evidence separate and retain the four Windows holds until exercised. |
@@ -93,6 +93,8 @@ The [44-row snapshot](https://github.com/oliebridgeman-lang/agent-harness/blob/6
 
 ### Main backlog
 
+The 44 historical IDs below link to retained ticket files where available. Removed ticket files link to the historical status matrix, which preserves their decisions and reopen triggers. The eight upstream research records follow separately. These dispositions describe scope and dependencies and do not grant implementation sign-off.
+
 | Prior ID | Decision | Scope retained or reason to stop |
 |---|---|---|
 | [0.7](tickets/0/0.7.md) | Split | Build offline grading in 6.9 now. Preserve the real-failure trigger for model trials. |
@@ -103,13 +105,13 @@ The [44-row snapshot](https://github.com/oliebridgeman-lang/agent-harness/blob/6
 | [3.3](tickets/3/3.3.md) | Split | 6.1–6.7 test software invariants without waiting for a model baseline. 6.9 grades model efficacy. Minor lint extensions stay deferred. |
 | [4.11](tickets/4/4.11.md) | Consolidate | 6.8 bounds the input. 6.9 and 6.10 measure whole-task cost. No separate token study. |
 | [5.6](tickets/5/5.6.md) | Consolidate | Reuse 6.9 on material changes. Drop blanket practice scoring for every edit. |
-| 2.4, 2.5 | Narrow follow-up | 6.2 and 6.3 address specific failures only. Keep the store and scheduler design. |
-| 2.7, 5.4 | Keep closed | Reuse existing tools and host boundaries. 6.5 covers the missing decision at publication. No generic broker. |
-| 0.1, 0.2, 0.3, 0.4, 0.5, 0.6 | Complete | Retain pinned history. Refresh inputs when evaluating a candidate. |
-| 1.2, 1.3, 1.4, 2.2, 2.3, 2.6, 2.9 | Keep closed | Existing host guidance, stores and cleanup rules cover the recorded scope. No parallel plugin or orchestration framework. |
-| 3.2, 3.4, 3.5, 3.6, 3.7 | Keep closed | Current playbooks and targeted experiments cover workflow and review. No universal tiers, extra traces or default fan-out. |
-| 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 4.10 | Keep closed | External references need a local reproducer before further investigation. |
-| 5.1, 5.2, 5.3, 5.5 | Keep closed | Retain the registry, monitoring and project-local guidance. Test exposure in 6.10 before changing defaults. |
+| [2.4](ROADMAP.md#44-item-status-matrix), [2.5](ROADMAP.md#44-item-status-matrix) | Narrow follow-up | 6.2 and 6.3 address specific failures only. Keep the store and scheduler design. |
+| [2.7](ROADMAP.md#44-item-status-matrix), [5.4](ROADMAP.md#44-item-status-matrix) | Keep closed | Reuse existing tools and host boundaries. 6.5 covers the missing decision at publication. No generic broker. |
+| [0.1](ROADMAP.md#44-item-status-matrix), [0.2](ROADMAP.md#44-item-status-matrix), [0.3](ROADMAP.md#44-item-status-matrix), [0.4](ROADMAP.md#44-item-status-matrix), [0.5](ROADMAP.md#44-item-status-matrix), [0.6](ROADMAP.md#44-item-status-matrix) | Complete | Retain pinned history. Refresh inputs when evaluating a candidate. |
+| [1.2](ROADMAP.md#44-item-status-matrix), [1.3](ROADMAP.md#44-item-status-matrix), [1.4](ROADMAP.md#44-item-status-matrix), [2.2](ROADMAP.md#44-item-status-matrix), [2.3](ROADMAP.md#44-item-status-matrix), [2.6](ROADMAP.md#44-item-status-matrix), [2.9](ROADMAP.md#44-item-status-matrix) | Keep closed | Existing host guidance, stores and cleanup rules cover the recorded scope. No parallel plugin or orchestration framework. |
+| [3.2](ROADMAP.md#44-item-status-matrix), [3.4](ROADMAP.md#44-item-status-matrix), [3.5](ROADMAP.md#44-item-status-matrix), [3.6](ROADMAP.md#44-item-status-matrix), [3.7](ROADMAP.md#44-item-status-matrix) | Keep closed | Current playbooks and targeted experiments cover workflow and review. No universal tiers, extra traces or default fan-out. |
+| [4.1](ROADMAP.md#44-item-status-matrix), [4.2](ROADMAP.md#44-item-status-matrix), [4.3](ROADMAP.md#44-item-status-matrix), [4.4](ROADMAP.md#44-item-status-matrix), [4.5](ROADMAP.md#44-item-status-matrix), [4.6](ROADMAP.md#44-item-status-matrix), [4.7](ROADMAP.md#44-item-status-matrix), [4.8](ROADMAP.md#44-item-status-matrix), [4.9](ROADMAP.md#44-item-status-matrix), [4.10](ROADMAP.md#44-item-status-matrix) | Keep closed | External references need a local reproducer before further investigation. |
+| [5.1](ROADMAP.md#44-item-status-matrix), [5.2](ROADMAP.md#44-item-status-matrix), [5.3](ROADMAP.md#44-item-status-matrix), [5.5](ROADMAP.md#44-item-status-matrix) | Keep closed | Retain the registry, monitoring and project-local guidance. Test exposure in 6.10 before changing defaults. |
 
 ### Upstream capability research
 
