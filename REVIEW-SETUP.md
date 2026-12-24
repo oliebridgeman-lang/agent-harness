@@ -4,7 +4,7 @@
 
 Keep this setup note open outside the checkout before switching revisions. The pinned revision is the implementation under review. The documentation head contains this note and the README link, and may be a later commit. Run checks on the pinned implementation in a clean checkout.
 
-Review `codex/assurance-6-8` at `c195d80270ace67cd0b6b520118d36c5c33e7f30`, based on `06f7ca81ecbc1abc9a761e1f4204ebc4ea264d33`.
+Review `codex/assurance-6-8` at `52b34af42587c68437b3a844e9ef4ccd64f6a2fb`, based on `06f7ca81ecbc1abc9a761e1f4204ebc4ea264d33`.
 Keep this topic separate from other assurance branches. The integration branch
 was at the base when handed over. No merge or live provider call is approved.
 
@@ -13,7 +13,7 @@ Clone with full history, then pin the reviewed revision.
 ```sh
 git clone --branch codex/assurance-6-8 https://github.com/oliebridgeman-lang/agent-harness.git ah-6-8-review
 cd ah-6-8-review
-git checkout --detach c195d80270ace67cd0b6b520118d36c5c33e7f30
+git checkout --detach 52b34af42587c68437b3a844e9ef4ccd64f6a2fb
 git rev-parse --is-shallow-repository
 git rev-parse HEAD
 git merge-base --is-ancestor 06f7ca81ecbc1abc9a761e1f4204ebc4ea264d33 HEAD
@@ -61,9 +61,11 @@ python -B scripts/check.py
 python -B -m unittest discover -s scripts/tests -v
 ```
 
-Keep the full-suite result separate from the focused result. The earlier
-handover reported 28 focused passes before transfer. Repeat them and obtain
-independent review. The full suite has not been established on this revision.
+Keep the full-suite result separate from the focused result. On Windows, independent focused verification passed 31 tests in 39.538s. The validator passed 53 skills and the maintenance index. The counting fake received zero calls for bad pins, denied checks, invented cases, missing evidence and tested sensitive strings. One permitted packet was 604 UTF-8 bytes with two distinct diagnostics. Restored replay was denied.
+
+Full Windows discovery ran 526 tests in 969.019s and failed with 71 failures, 35 errors and 31 skips. Many local Git clone and push helpers failed against sandbox temporary paths with exit 128, and Git Bash fixtures exited 3221225794. Repeat in an approved offline environment with native Git fixture access before treating the full suite as passing. Investigate any failures that remain. Linux and macOS verification and final review remain open.
+
+Restore the trusted version 2 ledger and previous usage across sessions. The host must review all approved disclosure fields and enforce transport timeouts, reply limits and no retries. Pattern checks provide limited protection against accidental disclosure. Production host isolation remains unverified.
 
 Check zero transport calls for local answers, failed checks, missing permission
 or evidence and stale inputs. Require exactly one bounded call for a permitted
