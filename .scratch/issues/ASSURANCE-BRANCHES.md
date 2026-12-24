@@ -1,8 +1,10 @@
 # Engineering assurance branches
 
+These are historical review snapshots. The [current roadmap](ASSURANCE.md) governs future work, with one clean feature branch from current main, independent subtask evidence and owner approval. No snapshot is approved for landing.
+
 ## Separate review branches · 24 December 2026
 
-Use the [current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md) and choose one branch below. The merge guard already contains the recovery changes at `7f7f432`. The other branches start at `06f7ca8`. Keep them separate for owner review. No ticket has final sign-off.
+The [review handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md) records these branches for review. The merge guard already contains the recovery changes at `7f7f432`. The other branches start at `06f7ca8`. Keep them separate for owner review. No ticket has final sign-off.
 
 | Implementation | Tickets | Reproduction | Remaining work |
 |---|---|---|---|

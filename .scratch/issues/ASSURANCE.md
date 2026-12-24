@@ -4,11 +4,13 @@
 
 24 December 2026 · Review in progress · [Historical roadmap](ROADMAP.md) · [Issue index](README.md)
 
-**Goal.** Increase independently verified correctness while reducing tokens per accepted change. First let code answer questions it can settle. When the answer is incomplete, preserve the uncertainty and route only the missing decision to the right person or tool.
+**Authority.** AH-6.1 through AH-6.11 are the sole current roadmap. The 44 earlier decisions and eight upstream research records are historical evidence only. They do not reopen work or authorise implementation. No feature has final owner approval.
+
+**Goal.** Increase independently verified correctness while reducing total tokens and cost per independently verified successful engineering outcome. Include failed attempts, retries and delegation in the numerator. Count each independently accepted outcome once in the denominator. Report unknown usage or cost as unknown and withhold the corresponding savings claim.
 
 ## Work in order
 
-P0 addresses false completion, unsafe recovery, incorrect refusal and the entry point that runs before a model. P1 adds proof, reproducibility and cost measurement. P2 needs a valid comparator. P3 has no implementation commitment. Priorities reflect consequence. Dependencies determine start order.
+P0 covers deterministic preflight, verdicts, recovery, path identity and landing authority. P1 adds discriminating proof, portability, bounded escalation and cost measurement. P2 defers skills and review comparisons until valid inputs and approval. P3 conditionally evaluates Jev only for measured residual ranking ties. Priorities reflect consequence. Dependencies determine start order.
 
 | ID | Priority | Work | State | Needs |
 |---|---|---|---|---|
@@ -16,19 +18,52 @@ P0 addresses false completion, unsafe recovery, incorrect refusal and the entry 
 | [AH-6.2](tickets/6/6.2.md) | P0 | Protect independent verdicts from late worker reports | In review | – |
 | [AH-6.3](tickets/6/6.3.md) | P0 | Hold unknown queue states before reassignment | In review | – |
 | [AH-6.4](tickets/6/6.4.md) | P0 | Recognise the same Windows checkout across path aliases | In progress | – |
-| [AH-6.5](tickets/6/6.5.md) | P0 | Require current evidence before automatic landing | Focused validation passed, final review pending | 6.1, 6.2 |
+| [AH-6.5](tickets/6/6.5.md) | P0 | Require current evidence before automatic landing | HOLD for host trust and final review | 6.1, 6.2 |
 | [AH-6.6](tickets/6/6.6.md) | P1 | Require a discriminating test for a claimed fix | Focused validation passed, final review pending | 6.1 |
-| [AH-6.7](tickets/6/6.7.md) | P0 | Run a shared test suite on Windows, macOS and Linux | In progress | 6.4 for path checks |
-| [AH-6.8](tickets/6/6.8.md) | P1 | Send only unresolved evidence to an agent | Focused review passed, full validation pending | 6.1 |
+| [AH-6.7](tickets/6/6.7.md) | P1 | Run a shared test suite on Windows, macOS and Linux | In progress | 6.4 for path checks |
+| [AH-6.8](tickets/6/6.8.md) | P1 | Send only unresolved evidence to an agent | Focused review passed, full Windows discovery failed, host disclosure approval required | 6.1 |
 | [AH-6.9](tickets/6/6.9.md) | P1 | Build a scored regression corpus and cost baseline | Offline fix in review | – |
 | [AH-6.10](tickets/6/6.10.md) | P2 | Compare scoped skills and selective review | Deferred until inputs and trial triggers pass | 6.8, 6.9 |
 | [AH-6.11](tickets/6/6.11.md) | P3 | Evaluate Jev only for residual diagnostic ranking | Deferred | 6.9, 6.10 |
 
-The first implementation snapshot combines 6.1, 6.2, 6.3, 6.4, 6.7 and the offline part of 6.9. Reconcile the current validation evidence before sign-off. A waiting ticket becomes ready when its named inputs have passing evidence. Conditional and deferred tickets also require their own triggers.
+Start with 6.1–6.4 and the offline part of 6.9. Their review snapshots are evidence to inspect, not approvals. Keep 6.5 on hold until the host can establish trusted reviewer and action authority and enforce the tested integration result. Models cannot authorise landing or satisfy independent review. No production Jev adoption is authorised. Other tickets retain their dependencies and acceptance criteria. Deferred tickets also require their own triggers and approval.
+
+## Decision layers
+
+1. Deterministic inspection reads the diff, scope, policy, environment and available evidence.
+2. Deterministic verification runs trusted checks and binds their results to the candidate.
+3. Deterministic decisions apply permissions, required evidence and stop rules. These first three layers must be callable before any model invocation through a CLI, CI job or host integration.
+4. Optional learned ranking may order residual diagnostics only after evaluation. It cannot change required checks, permissions, ownership or acceptance.
+5. Agentic reasoning handles a bounded unresolved question within the existing authority and budget.
+6. Deterministic acceptance reruns required checks and decides the outcome from current evidence. A model cannot grant authority or override a failed or missing check.
+
+## Feature lifecycle
+
+Keep this roadmap on main as the single authority. Use one clean feature branch from current main for each feature. Existing review branches below are historical snapshots and do not authorise merging them. Split each feature into independently testable subtasks using its existing acceptance criteria. For each subtask, demonstrate the improvement with before and after behavior and record the commands and results. Retirement requires all required tests to pass, independent review and owner approval. Hold unverified or failing work. In the same approved merge, remove only the corresponding completed active .scratch ticket or scope, preserve permanent evidence and rationale in harness documentation, and update the roadmap and links. Preserve historical records. No feature is approved by this planning record.
+
+## Subtask sequence
+
+The AC IDs below refer to the criteria in each ticket. Each group needs its own evidence and review before owner approval. This map creates no additional backlog.
+
+| Ticket | Independently testable groups, in order |
+|---|---|
+| 6.1 | AC1–2 selection and coverage · AC3 trust and missing prerequisites · AC4–5 decisions and zero-call replay |
+| 6.2 | AC1–2 verdict ordering and supersession · AC3–4 provenance and identity · AC5 interruption recovery |
+| 6.3 | AC1 unknown states · AC2–3 eligibility and gates · AC4 reservations and repeatability |
+| 6.4 | AC1–2 filesystem identity and aliases · AC3–4 distinct checkouts and safe failure |
+| 6.5 | AC1–2 guarded evidence · AC3 host enforcement and race hold · AC4 reconciliation · AC5 no model authority |
+| 6.6 | AC1–2 discriminating proof · AC3 mutation control · AC4–5 repeatability and independent review |
+| 6.7 | AC1–2 native runs · AC3–5 negative controls and baseline · AC6–7 fixture isolation and shared IDs |
+| 6.8 | AC1–2 bounded escalation · AC3–4 disclosure and budget · AC5 recheck and measurement |
+| 6.9 | AC1–2 fixtures and trial trigger · AC3–4 scoring and cost · AC5–6 trial rules and expected-failure control |
+| 6.10 | AC1–2 matched comparison · AC3 scoring controls · AC4–5 held-out quality and cost decision |
+| 6.11 | AC1 trigger · AC2–4 matched ranking and invariant controls · AC5–6 held-out decision and rollback |
 
 ## Separate review branches · 24 December 2026
 
-Use the [current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md) and choose one branch below. The merge guard already contains the recovery changes at `7f7f432`. The other branches start at `06f7ca8`. Keep them separate for owner review. No ticket has final sign-off.
+Historical review snapshots only. Branches and results below do not authorise integration or owner sign-off. Use the feature lifecycle above for future work.
+
+The [handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md) records the review snapshots below. The merge guard already contains the recovery changes at `7f7f432`. The other branches start at `06f7ca8`. Keep them separate for owner review. No ticket has final sign-off.
 
 | Implementation | Tickets | Reproduction | Remaining work |
 |---|---|---|---|
@@ -66,6 +101,10 @@ The [offline scorer](https://github.com/oliebridgeman-lang/agent-harness/blob/9d
 
 A chat host may have already invoked a model. Count that cost. A genuine zero-call path needs a CLI, CI job or host integration that can run before the model. An instruction inside a skill cannot provide that guarantee.
 
+## Acceptance criterion count
+
+The numbered checkbox criteria in tickets/6 total 57 at this revision. At `8ffb19e` they totalled 54. AH-6.7 AC6–7 and AH-6.9 AC6 were added subsequently. Counts are criteria, not tickets or approved features. Compare with `git show 8ffb19e:<path>` for the original text.
+
 ## Shared acceptance rules
 
 - Use the same pinned inputs and trusted policy for replay. Record the revision, fixture, command, check IDs, observed result, expected result and call counts. Compare normalised evidence while retaining raw output privately. Never commit credentials, transcripts or client data.
@@ -89,11 +128,11 @@ Example: a failing type check ends an assurance-only request with the file, diag
 
 ## Reconciliation
 
-The [44-row snapshot](https://github.com/oliebridgeman-lang/agent-harness/blob/69d9cebf0c8a07da43e85e85c8d4a04f90cd831b/.scratch/issues/ROADMAP.md) remains the historical source for AH-0 through AH-5. The current queue below supersedes duplicate work requests. No old file has been deleted. The [eight research records](https://github.com/oliebridgeman-lang/agent-harness/blob/378cbc6de7a6dab55a5c7557bc57bfa53f41877a/.scratch/issues/ROADMAP.md) are linked at their own revision. They were based on upstream, so their separate issue index is not merged over this one.
+The [44-row snapshot](https://github.com/oliebridgeman-lang/agent-harness/blob/69d9cebf0c8a07da43e85e85c8d4a04f90cd831b/.scratch/issues/ROADMAP.md) remains the historical source for AH-0 through AH-5. AH-6.1–6.11 alone govern current work. These historical decisions and research records do not reactivate work. No old file has been deleted. The [eight research records](https://github.com/oliebridgeman-lang/agent-harness/blob/378cbc6de7a6dab55a5c7557bc57bfa53f41877a/.scratch/issues/ROADMAP.md) are linked at their own revision. They were based on upstream, so their separate issue index is not merged over this one.
 
 ### Main backlog
 
-The 44 historical IDs below link to retained ticket files where available. Removed ticket files link to the historical status matrix, which preserves their decisions and reopen triggers. The eight upstream research records follow separately. These dispositions describe scope and dependencies and do not grant implementation sign-off.
+The 44 historical IDs below link to retained ticket files where available. Removed ticket files link to the historical status matrix, which preserves their decisions and reopen triggers. The eight upstream research records follow separately. These historical dispositions describe past decisions and do not grant implementation sign-off.
 
 | Prior ID | Decision | Scope retained or reason to stop |
 |---|---|---|
@@ -125,6 +164,15 @@ The 44 historical IDs below link to retained ticket files where available. Remov
 | [AH-UP-1.5 · Launch Your Agent](https://github.com/oliebridgeman-lang/agent-harness/blob/378cbc6de7a6dab55a5c7557bc57bfa53f41877a/.scratch/issues/tickets/upstream/anthropics/1.5.md) | Defer | No managed execution requirement has been established. |
 | [AH-UP-1.6 · Knowledge Work Plugins](https://github.com/oliebridgeman-lang/agent-harness/blob/378cbc6de7a6dab55a5c7557bc57bfa53f41877a/.scratch/issues/tickets/upstream/anthropics/1.6.md) | Defer | No missing domain integration is established. Keep connectors local to a project. |
 | [AH-UP-1.7 · Prompt tutorial](https://github.com/oliebridgeman-lang/agent-harness/blob/378cbc6de7a6dab55a5c7557bc57bfa53f41877a/.scratch/issues/tickets/upstream/anthropics/1.7.md) | Retire | The [maintainer notice](https://github.com/anthropics/prompt-eng-interactive-tutorial/blob/277b2b93f2c19c7da0523486c7cf62b60862d946/README.md) says the material targets retired models. |
+
+### Limits of historical decisions
+
+- AH-2.8 retains U10 as a direct-process-only timeout limitation. The historical process-group fix was rejected for cancellation regressions. Reopen on a recorded leftover-process incident. AH-6.7 gathers platform evidence and does not establish descendant containment. AH-4.7 stays closed.
+- AH-2.9 recorded false eligibility for a stale record and a directory in use. Its cleanup-decision trigger remains in the historical matrix. AH-5.4 established no tenant or read-confinement guarantee. Those boundaries remain with the host and operator. AH-6.5 addresses publication only.
+- AH-4.8 reopens on accessible primary evidence naming a testable practice. AH-4.9 requires verified sources and a design-quality fixture. AH-4.3 completed research with adoption deferred and source content unconfirmed.
+- AH-5.1 observed local monitor behavior while fork Actions were disabled. Reopen on a missed detection or invisible failure. AH-5.2 removed the flag from the 46 then-flagged skills. New upstream skills require an explicit decision. AH-5.5 remains closed until a repeated project-local gap.
+- AH-3.4 retains optional unticketed receipt wording without a template mandate. AH-3.7 and AH-4.10 closed for lack of relevant evidence. Their historical triggers remain in the matrix.
+- AH-0.7 paused after practice cases saturated without a Harness arm. AH-6.9 AC2 still needs a real comparator failure. AH-4.11 measured host-specific first-call listing cost only, with mid-session cost unknown. It established no productivity benefit.
 
 ## Evidence behind prioritisation
 

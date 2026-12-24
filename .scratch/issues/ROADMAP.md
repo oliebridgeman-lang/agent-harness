@@ -1,6 +1,6 @@
 # Issue roadmap snapshot
 
-> **22 December 2026.** See the [current engineering assurance queue and reconciliation](ASSURANCE.md) for priorities, dependencies and acceptance criteria. The 44 rows below retain their historical status. The new queue supersedes their next actions where they overlap.
+> **Historical snapshot.** The 44 rows below retain their historical decisions. The [eight upstream research records](ASSURANCE.md#upstream-capability-research) are also historical. Only [AH-6.1–6.11](ASSURANCE.md) form the current roadmap. No historical row is reactivated. Use the feature lifecycle in the current queue for approval, evidence retention and link updates.
 
 **Snapshot date:** 2026-12-07. Status, evidence and next actions were reconciled against frozen pin `030f5576d74015dfbf952b9951cb5282572e12c4` (upstream `main`, #62) by ticket 0.6 on 2026-12-09. The table below keeps the source roadmap's row order, priorities and dependencies. This is research and reconciliation, not implementation approval; no row authorizes a change to skills, scripts or docs.
 

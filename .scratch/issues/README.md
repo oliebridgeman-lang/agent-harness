@@ -1,12 +1,12 @@
 # Engineering tickets
 
-The [branch guide](ASSURANCE-BRANCHES.md) lists the six review branches, their dependencies and how to reproduce each change. See the [current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md).
+The [branch guide](ASSURANCE-BRANCHES.md) preserves the review branches, their dependencies and reproduction instructions. See the [review handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md).
 
-Start with the [prioritised engineering assurance queue](ASSURANCE.md). Its 11 tickets are grouped under `tickets/6/`. The queue records dependencies, deterministic acceptance rules and the disposition of every earlier main and upstream research ticket.
+The [engineering assurance queue](ASSURANCE.md) is the sole current roadmap. Its 11 tickets, AH-6.1–6.11, are grouped under `tickets/6/`. It records priorities, dependencies, acceptance criteria and the feature lifecycle. No feature has final owner approval.
 
 ## Historical issue snapshot
 
-The [roadmap](ROADMAP.md) preserves 44 original decisions and links to eight retained investigation records. Use the queue above for current priorities. The research branch remains a separate, pinned reference.
+The [historical roadmap](ROADMAP.md) preserves 44 original decisions. The queue links to eight upstream research records at their pinned revision. These records do not reactivate work.
 
 **Snapshot date:** 2026-12-07.
 
