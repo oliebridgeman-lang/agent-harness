@@ -1,8 +1,15 @@
 # Engineering assurance handover · 23 December 2026
 
-**Paused for owner review. No implementation is approved for merge.** The fork’s [integration branch](https://github.com/oliebridgeman-lang/agent-harness/tree/codex/assurance-integration) remains at `06f7ca8` and main at `69d9ceb`. These are separate snapshots. Start from the relevant remote topic, never from a locally combined checkout.
+## Current review status
 
-The goal is fewer paid model calls per independently verified engineering outcome. Count direct and delegated calls, retries, failed attempts and measured costs. Keep inspection, checks and policy decisions callable before the agent starts. Recheck the result deterministically. Jev and live comparisons remain deferred.
+**24 December · Work resumed. Keep all topics separate.** The coordinator is collecting implementation and validation checkpoints for owner review. No real merges or model trials are authorised.
+
+- AH-6.5 starts at `69862c5`. Reproduce the interrupted fake-forge failure and complete the guarded publication tests.
+- AH-6.6 starts at `4db9a29`. Verify the new proof pins, acceptance integration and negative controls.
+- AH-6.8 starts at `0a29369`. Independently verify the preflight and disclosure corrections.
+- The earlier recovery, offline scoring and capability snapshots remain available below. The table records the initial handover. Check later branch commits and use the exact SHA associated with each result.
+
+The objective is fewer purchased tokens per independently verified engineering outcome. Keep deterministic checks callable before agent invocation. Include delegated calls and retries. Treat missing measurements as unknown.
 
 ## Reproduce in a fresh checkout
 
