@@ -2,13 +2,13 @@
 
 ## Current review status
 
-**24 December · Interim Windows evidence.** Review each topic separately. No merges, live forge writes or paid evaluations.
+**24 December · Interim Windows evidence.** Keep the three topics separate for owner review. Full discovery and final review remain open.
 
-- AH-6.8 [`52b34af`](https://github.com/oliebridgeman-lang/agent-harness/commit/52b34af) passed independent focused review. The 31 tests and 53-skill validator passed. The fake transport received zero calls for missing evidence, invented cases, denied checks, bad pins and tested sensitive strings. An allowed 604-byte packet contained two distinct diagnostics. Replay after ledger restoration was denied. Use this pin in place of the older setup SHA. The host must review disclosure policy and retain the v2 ledger. Full Windows discovery is pending.
-- AH-6.6 at `4db9a29` passed 11 focused tests and the pinned example. Independent probes exposed three false positives involving unchanged base behavior, fixture failure and ignored CLI output. Correct all three and repeat the probes.
-- AH-6.5 at `69862c5` reproduced four assertion failures in 20 publication tests. Recheck denial reasons, protected-base policy and replay with a fake forge.
+- AH-6.5 reproduced four stale denial expectations. Local guard work is testing protected-base binding, strict required checks, timeouts and request identity. Recheck using a disposable repository and fake forge only.
+- AH-6.6 [`61a87f3`](https://github.com/oliebridgeman-lang/agent-harness/commit/61a87f3) with setup `cc47ee5` passed 14/14 independent focused Windows tests, including the Node gate. Unchanged feature behavior, setup and teardown failures and ignored CLI results no longer qualify. Retain the earlier intermittent Git helper failure alongside the clean rerun.
+- AH-6.8 [`52b34af`](https://github.com/oliebridgeman-lang/agent-harness/commit/52b34af) passed 31 focused tests and the 53-skill validator. Independent fake transport probes denied missing evidence, invented cases, denied checks, bad pins and tested sensitive strings. A permitted 604-byte packet contained two distinct diagnostics. Restored replay was denied. Use this pin instead of the older guide SHA. Host approval of disclosure content and durable v2 ledger storage remain essential.
 
-Historical snapshots below are for reproduction only. Count delegation and retries per independently verified outcome. Unknown cost remains unknown.
+Historical snapshots below are for reproduction only. No live merges or paid evaluations. Count delegation and retries per independently verified outcome. Unknown cost remains unknown.
 
 ## Reproduce in a fresh checkout
 
