@@ -219,6 +219,7 @@ class Publisher:
                    "merge_action": "default", "bypass_rules": False}
         response = self.api(endpoint, payload)  # An error leaves the intent in place.
         wait_until = min(self.reader.deadline, time.monotonic() + self.args.wait)
+        request_id = None
         while True:
             result = self.result_for(response, before, stack_number)
             status, details = result["status"], result["details"]
@@ -231,7 +232,9 @@ class Publisher:
                 raise ReadError("merge failed: " + str(details.get("message", "unknown reason")))
             if status not in {"pending", "enqueued"}:
                 raise ReadError("unknown asynchronous merge status")
-            request_id = self.validate_request(result, before)
+            observed_id = self.validate_request(result, before)
+            require(request_id is None or observed_id == request_id, "merge-request-id-mismatch")
+            request_id = observed_id
             journal.update({"decision": decision, "status": status, "uuid": request_id})
             if status == "enqueued":
                 return result, 3

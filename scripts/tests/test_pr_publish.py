@@ -50,10 +50,9 @@ class PrPublishTests(unittest.TestCase):
         self.git("remote", "add", "origin", str(self.base_remote))
         self.base = self.commit("base")
         self.head = self.commit("initial")
-        self.git("push", str(self.remote), "HEAD:refs/heads/actual-topic")
+        self.seed_remote(self.head, "refs/heads/actual-topic")
         self.new_head = self.commit("fixed")
-        self.git("push", str(self.remote), "HEAD:refs/testing/prepared")
-        self.git("--git-dir", str(self.remote), "update-ref", "-d", "refs/testing/prepared")
+        self.seed_remote(self.new_head)
         self.snapshot = {
             "id": "PR_fixture", "number": 12, "url": "https://github.com/fixture/project/pull/12",
             "headRefOid": self.head, "headRefName": "actual-topic",
@@ -81,6 +80,12 @@ class PrPublishTests(unittest.TestCase):
         self.git("add", "content")
         self.git("commit", "-m", content)
         return self.git("rev-parse", "HEAD").stdout.strip()
+
+    def seed_remote(self, commit, ref=None):
+        shutil.copytree(self.work / ".git/objects", self.remote / "objects", dirs_exist_ok=True,
+                        copy_function=shutil.copyfile)
+        if ref:
+            self.git("--git-dir", str(self.remote), "update-ref", ref, commit)
 
     def run_cli(self, action="push", *arguments, execute=True, expect_calls=True):
         self.scenario_path.write_text(json.dumps(self.scenario))
@@ -174,8 +179,7 @@ class PrPublishTests(unittest.TestCase):
 
     def test_push_never_overwrites_a_remote_that_moved_after_the_last_check(self):
         other = self.git("commit-tree", "HEAD^{tree}", "-p", self.head, "-m", "other").stdout.strip()
-        self.git("push", str(self.remote), f"{other}:refs/testing/other")
-        self.git("--git-dir", str(self.remote), "update-ref", "-d", "refs/testing/other")
+        self.seed_remote(other)
         self.env.update(PR_TEST_GIT_RACE="1", RACE_REMOTE=str(self.remote), RACE_HEAD=other)
         result = self.run_cli()
         self.assertEqual(result.returncode, 2, result.stderr)
@@ -345,6 +349,19 @@ class PrPublishTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("merge-request-uncertain", result.stderr)
         self.assertEqual(self.mutations(), [])
+
+    def test_poll_cannot_replace_the_recorded_request(self):
+        details = {"uuid": REQUEST_ID, "expected_head_sha": self.head, "merge_method": "squash",
+                   "merge_action": "default", "bypass_rules": False}
+        self.prepare_merge({"status": "pending", "details": details})
+        self.scenario["poll_response"] = {"status": "pending", "details": {
+            **details, "uuid": "00000000-0000-0000-0000-000000000000"}}
+        result = self.run_cli("merge", "--wait", "5")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("merge-request-id-mismatch", result.stderr)
+        self.assertEqual(len(self.mutations()), 1)
+        record = json.loads(next(self.landing.state.iterdir()).read_text())
+        self.assertEqual(record["uuid"], REQUEST_ID)
 
     def test_missing_or_modified_pins_stop_before_any_forge_read(self):
         for variable, value in (("HARNESS_LANDING_POLICY_SHA256", "0" * 64),
