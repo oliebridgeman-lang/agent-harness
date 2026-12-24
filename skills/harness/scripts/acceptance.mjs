@@ -7,8 +7,8 @@ import { isDeepStrictEqual } from "node:util";
 const hash = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const nonempty = (value) => typeof value === "string" && Boolean(value.trim());
+const commitId = (value) => typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value);
 const ids = (values) => values.map((value) => value.id);
-const within = (root, target) => target === root || target.startsWith(root + path.sep);
 const same = isDeepStrictEqual;
 const requireInput = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -163,31 +163,176 @@ function validate(manifest) {
 
 function git(root, args, trim = true) {
 	const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
-	if (result.error || result.status !== 0) throw new Error(`Git failed for ${args[0]}: ${result.error?.message || result.stderr.trim()}`);
+	if (result.error || result.status !== 0) {
+		const detail = result.error?.message || result.stderr.trim() || `exit ${result.status ?? result.signal}`;
+		throw new Error(`Git failed for ${args[0]}: ${detail}`);
+	}
 	return trim ? result.stdout.trimEnd() : result.stdout;
 }
 
 function realTarget(target) {
-	if (fs.existsSync(target)) return fs.realpathSync(target);
-	return path.join(realTarget(path.dirname(target)), path.basename(target));
+	const absolute = path.resolve(target);
+	if (fs.lstatSync(absolute, { throwIfNoEntry: false })) return fs.realpathSync.native(absolute);
+	const parent = path.dirname(absolute);
+	requireInput(parent !== absolute, `cannot resolve ${absolute}`);
+	return path.join(realTarget(parent), path.basename(absolute));
+}
+
+function sameFile(first, second) {
+	try {
+		const a = fs.statSync(first, { bigint: true });
+		const b = fs.statSync(second, { bigint: true });
+		if (a.ino && b.ino) return a.dev === b.dev && a.ino === b.ino;
+		return fs.realpathSync.native(first) === fs.realpathSync.native(second);
+	} catch {
+		return false;
+	}
+}
+
+function relativeWithin(root, target) {
+	let current = realTarget(target);
+	const parts = [];
+	while (true) {
+		if (sameFile(root, current)) return parts.reverse().join("/");
+		const parent = path.dirname(current);
+		if (parent === current) return null;
+		parts.push(path.basename(current));
+		current = parent;
+	}
+}
+
+const within = (root, target) => relativeWithin(root, target) !== null;
+const sameLocation = (first, second) => realTarget(first) === realTarget(second);
+
+function manifestInGit(root, manifestPath, relative) {
+	const listed = git(root, ["--literal-pathspecs", "ls-files", "-z", "--", relative], false).split("\0");
+	if (listed.includes(relative)) return relative;
+	const matches = git(root, ["ls-files", "-z", "--", `:(icase,literal)${relative}`], false).split("\0").filter(Boolean).filter((entry) => {
+		const candidate = path.resolve(root, entry);
+		try {
+			return fs.lstatSync(candidate).isFile() && fs.realpathSync.native(candidate) === manifestPath;
+		} catch { return false; }
+	});
+	requireInput(matches.length === 1, "manifest must be tracked within repoRoot");
+	return matches[0];
+}
+
+function plainPath(file) {
+	const absolute = path.resolve(file);
+	const root = path.parse(absolute).root;
+	const parts = absolute.slice(root.length).split(path.sep).filter(Boolean);
+	if (parts.length > 256) return false;
+	let current = root;
+	for (const part of parts) {
+		current = path.join(current, part);
+		const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+		if (!stat || stat.isSymbolicLink()) return false;
+	}
+	return true;
+}
+
+function namespaceFile(directory, ...parts) {
+	const file = path.join(directory, ...parts);
+	if (!plainPath(file)) return null;
+	return fs.lstatSync(file).isFile() ? file : null;
+}
+
+function namespaceBytes(file, limit) {
+	requireInput(fs.lstatSync(file).size <= limit, "receipt namespace file exceeds inspection limit");
+	return fs.readFileSync(file);
+}
+
+function matchingNamespace(directory, key, root, manifestPath, relativeManifest) {
+	const identities = [];
+	const pointer = namespaceFile(directory, "declaration.json");
+	if (!pointer) return null;
+	let anchored = false;
+	try {
+		let { id } = parseJSON(namespaceBytes(pointer, 4096));
+		const seen = new Set();
+		while (id) {
+			requireInput(/^[0-9a-f]{64}$/.test(id) && !seen.has(id) && seen.size < 1024, "invalid receipt declaration history");
+			seen.add(id);
+			const file = namespaceFile(directory, "declarations", `${id}.json`);
+			requireInput(file, "invalid receipt declaration file");
+			const bytes = namespaceBytes(file, 16 * 1024 * 1024);
+			requireInput(hash(bytes) === id, "declaration hash mismatch");
+			const value = parseJSON(bytes);
+			const parts = typeof value.manifestPath === "string" ? value.manifestPath.split("/") : [];
+			if (value.manifestPath !== relativeManifest || typeof value.repoRoot !== "string" || !path.isAbsolute(value.repoRoot)
+				|| path.resolve(value.repoRoot) !== value.repoRoot || value.repoRoot.length > 4096
+				|| path.parse(value.repoRoot).root.toLowerCase() !== path.parse(root).root.toLowerCase()
+				|| !parts.length || parts.some((part) => !part || part === "." || part === ".." || /[\\:]/.test(part))
+				|| !plainPath(value.repoRoot) || !sameFile(value.repoRoot, root)
+				|| !plainPath(path.join(value.repoRoot, ...parts)) || !sameFile(path.join(value.repoRoot, ...parts), manifestPath)) break;
+			identities.push({ root: value.repoRoot, manifest: value.manifestPath });
+			anchored ||= hash(`${value.repoRoot}\0${value.manifestPath}`) === key;
+			id = value.previous;
+		}
+	} catch (error) {
+		if (anchored) throw error;
+		return null;
+	}
+	return anchored ? identities : null;
+}
+
+function storeFor(base, root, relativeManifest, manifestPath, oldRoot, oldRelative) {
+	const current = path.join(base, hash(`${root}\0${relativeManifest}`));
+	const old = path.join(base, hash(`${oldRoot}\0${oldRelative}`));
+	const matches = [];
+	const stat = fs.lstatSync(base, { throwIfNoEntry: false });
+	if (stat) {
+		requireInput(stat.isDirectory() && !stat.isSymbolicLink(), "receipt store base must be a directory");
+		const entries = fs.opendirSync(base);
+		try {
+			let entry;
+			let count = 0;
+			while ((entry = entries.readSync())) {
+				requireInput(++count <= 4096, "receipt store has too many namespaces to inspect safely");
+				if (!/^[0-9a-f]{64}$/.test(entry.name)) continue;
+				const directory = path.join(base, entry.name);
+				const entryStat = fs.lstatSync(directory);
+				requireInput(!entryStat.isSymbolicLink(), "receipt namespace must not be a link");
+				if (!entryStat.isDirectory()) continue;
+				const identities = matchingNamespace(directory, entry.name, root, manifestPath, relativeManifest);
+				if (identities) matches.push({ directory, identities });
+			}
+		} finally { entries.closeSync(); }
+	}
+	if (fs.lstatSync(current, { throwIfNoEntry: false }) && !matches.some((match) => match.directory === current)) {
+		matches.push({ directory: current, identities: [] });
+	}
+	requireInput(old === current || !fs.lstatSync(old, { throwIfNoEntry: false })
+		|| matches.some((match) => match.directory === old), "legacy receipt namespace cannot be verified");
+	requireInput(matches.length <= 1, "multiple receipt stores match this checkout; preserve their history and select a separate store");
+	return { store: matches[0]?.directory || current, identities: [
+		{ root, manifest: relativeManifest }, ...(matches[0]?.identities || []),
+	] };
 }
 
 function context(file, storeOption) {
-	const manifestPath = fs.realpathSync(file);
+	const manifestPath = fs.realpathSync.native(file);
 	const rawManifest = fs.readFileSync(manifestPath, "utf8");
 	const manifest = parseJSON(rawManifest);
 	validate(manifest);
-	const root = fs.realpathSync(path.resolve(path.dirname(manifestPath), manifest.repoRoot));
-	requireInput(fs.realpathSync(git(root, ["rev-parse", "--show-toplevel"])) === root, "repoRoot must be the actual repository root");
-	requireInput(within(root, manifestPath), "manifest must be inside repoRoot");
-	const relativeManifest = path.relative(root, manifestPath).split(path.sep).join("/");
-	git(root, ["ls-files", "--error-unmatch", "--", relativeManifest]);
-	const gitDirectory = fs.realpathSync(git(root, ["rev-parse", "--absolute-git-dir"]));
+	const requestedRoot = fs.realpathSync.native(path.resolve(path.dirname(manifestPath), manifest.repoRoot));
+	const root = fs.realpathSync.native(git(requestedRoot, ["rev-parse", "--show-toplevel"]));
+	requireInput(sameFile(requestedRoot, root), "repoRoot must be the actual repository root");
+	const relative = relativeWithin(root, manifestPath);
+	requireInput(relative !== null, "manifest must be inside repoRoot");
+	const relativeManifest = manifestInGit(root, manifestPath, relative);
+	const gitDirectory = fs.realpathSync.native(git(root, ["rev-parse", "--absolute-git-dir"]));
 	const baseStore = realTarget(storeOption ? path.resolve(storeOption) : path.join(gitDirectory, "harness-acceptance"));
 	requireInput(!within(root, baseStore) || within(gitDirectory, baseStore), "receipt store must be outside the source tree or in Git metadata");
-	const store = path.join(baseStore, hash(`${root}\0${relativeManifest}`));
-	return { root, manifestPath, relativeManifest, rawManifest, manifest, manifestSha256: hash(rawManifest), store };
+	const oldManifest = fs.realpathSync(file);
+	const oldRoot = fs.realpathSync(path.resolve(path.dirname(oldManifest), manifest.repoRoot));
+	const oldRelative = path.relative(oldRoot, oldManifest).split(path.sep).join("/");
+	const { store, identities } = storeFor(baseStore, root, relativeManifest, manifestPath, oldRoot, oldRelative);
+	requireInput(!fs.lstatSync(store, { throwIfNoEntry: false })?.isSymbolicLink(), "receipt namespace must not be a link");
+	return { root, identities, manifestPath, relativeManifest, rawManifest, manifest, manifestSha256: hash(rawManifest), store };
 }
+
+const boundIdentity = (ctx, root, manifest) => ctx.identities.some((identity) => identity.root === root && identity.manifest === manifest);
 
 function atomicWrite(file, bytes) {
 	const temp = `${file}.${crypto.randomUUID()}.tmp`;
@@ -198,6 +343,19 @@ function atomicWrite(file, bytes) {
 function atomicJSON(file, value) {
 	atomicWrite(file, JSON.stringify(value, null, "\t") + "\n");
 }
+
+function storePath(ctx, ...parts) {
+	requireInput(fs.existsSync(ctx.store), "receipt store has no run or declaration");
+	let file = ctx.store;
+	for (const part of parts) {
+		file = path.join(file, part);
+		requireInput(!fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink(), "receipt file must not be a link");
+	}
+	requireInput(within(ctx.store, file), "receipt file must remain inside its namespace");
+	return file;
+}
+
+const readStore = (ctx, ...parts) => fs.readFileSync(storePath(ctx, ...parts));
 
 function locked(ctx, action) {
 	fs.mkdirSync(ctx.store, { recursive: true });
@@ -253,17 +411,18 @@ function preserve(previous, next) {
 
 function declaration(ctx, id) {
 	requireInput(/^[0-9a-f]{64}$/.test(id), "invalid declaration ID");
-	const bytes = fs.readFileSync(path.join(ctx.store, "declarations", `${id}.json`));
+	const bytes = readStore(ctx, "declarations", `${id}.json`);
 	requireInput(hash(bytes) === id, "declaration hash mismatch");
 	const value = parseJSON(bytes);
-	requireInput(value.repoRoot === ctx.root && value.manifestPath === ctx.relativeManifest, "declaration belongs to another repository or manifest");
+	requireInput(boundIdentity(ctx, value.repoRoot, value.manifestPath), "declaration belongs to another repository or manifest");
+	requireInput(commitId(value.head), "invalid declaration HEAD");
 	requireInput(hash(value.rawManifest) === value.manifestSha256 && same(parseJSON(value.rawManifest), value.manifest), "declaration manifest hash mismatch");
-	requireInput(git(ctx.root, ["show", `${value.head}:${value.manifestPath}`], false) === value.rawManifest, "declaration does not match its committed manifest");
+	requireInput(git(ctx.root, ["show", `${value.head}:${ctx.relativeManifest}`], false) === value.rawManifest, "declaration does not match its committed manifest");
 	return value;
 }
 
 function activeDeclaration(ctx) {
-	const { id } = parseJSON(fs.readFileSync(path.join(ctx.store, "declaration.json")));
+	const { id } = parseJSON(readStore(ctx, "declaration.json"));
 	const seen = new Set();
 	let current = declaration(ctx, id);
 	const latest = current;
@@ -305,20 +464,24 @@ function declare(ctx) {
 		baseCommit: baseCommit(ctx), previous };
 	const bytes = JSON.stringify(value, null, "\t") + "\n";
 	const id = hash(bytes);
-	fs.mkdirSync(path.join(ctx.store, "declarations"), { recursive: true });
-	const snapshot = path.join(ctx.store, "declarations", `${id}.json`);
+	fs.mkdirSync(storePath(ctx, "declarations"), { recursive: true });
+	const snapshot = storePath(ctx, "declarations", `${id}.json`);
 	if (fs.existsSync(snapshot)) requireInput(hash(fs.readFileSync(snapshot)) === id, "declaration hash mismatch");
 	else atomicWrite(snapshot, bytes);
-	atomicJSON(path.join(ctx.store, "declaration.json"), { id });
-	return { declared: true, head, declarationId: id, store: ctx.store };
+	atomicJSON(storePath(ctx, "declaration.json"), { id });
+	return { declared: true, head, declarationId: id, repoRoot: ctx.root, store: ctx.store };
 }
 
 function evidence(file) { return { path: file, sha256: hash(fs.readFileSync(file)) }; }
 
-function verifyEvidence(item, source = false) {
+function verifyEvidence(item, directory, source = false) {
 	requireInput(object(item) && nonempty(item.path) && nonempty(item.sha256), "missing evidence metadata");
+	requireInput(within(directory, item.path), "evidence must remain inside the run directory");
 	requireInput(hash(fs.readFileSync(item.path)) === item.sha256, `evidence hash mismatch for ${item.path}`);
-	if (source && item.sourcePath) requireInput(hash(fs.readFileSync(item.sourcePath)) === item.sha256, `artifact hash mismatch for ${item.sourcePath}`);
+	if (source && item.sourcePath) {
+		requireInput(within(directory, item.sourcePath), "artifact must remain inside the run directory");
+		requireInput(hash(fs.readFileSync(item.sourcePath)) === item.sha256, `artifact hash mismatch for ${item.sourcePath}`);
+	}
 }
 
 function observed(stdout, required, label) {
@@ -382,40 +545,43 @@ function gateProblems(gate, receipt, manifest) {
 function readRun(ctx, id, source = false) {
 	requireInput(/^[0-9a-f-]+$/.test(id), "invalid run ID");
 	const dir = path.join(ctx.store, "runs", id);
-	const bytes = fs.readFileSync(path.join(dir, "receipt.json"));
-	requireInput(hash(bytes) === fs.readFileSync(path.join(dir, "receipt.sha256"), "utf8").trim(), "run receipt hash mismatch");
+	const bytes = readStore(ctx, "runs", id, "receipt.json");
+	requireInput(hash(bytes) === readStore(ctx, "runs", id, "receipt.sha256").toString("utf8").trim(), "run receipt hash mismatch");
 	const run = parseJSON(bytes);
-	requireInput([1, 2].includes(run.version) && run.runId === id && run.repoRoot === ctx.root && run.manifestPath === ctx.relativeManifest, "run identity mismatch");
+	requireInput([1, 2].includes(run.version) && run.runId === id && boundIdentity(ctx, run.repoRoot, run.manifestPath), "run identity mismatch");
+	requireInput(commitId(run.head), "invalid run HEAD");
+	const recordedDir = run.gates.length ? path.dirname(path.dirname(run.gates[0].stdout.path)) : dir;
+	requireInput(sameLocation(recordedDir, dir), "run directory identity mismatch");
 	const declared = declaration(ctx, run.declarationId);
 	requireInput(run.manifestSha256 === declared.manifestSha256, "run manifest and declaration disagree");
 	git(ctx.root, ["merge-base", "--is-ancestor", declared.head, run.head]);
 	for (const gate of run.gates) {
 		const configured = declared.manifest.gates.find((item) => item.id === gate.id);
-		const replace = (value) => value.replaceAll("{run}", dir);
-		const gateDir = path.join(dir, gate.id);
+		const replace = (value) => value.replaceAll("{run}", recordedDir);
+		const gateDir = path.join(recordedDir, gate.id);
 		requireInput(configured && same(gate.argv, configured.argv.map(replace)) && gate.timeoutMs === configured.timeoutMs
-			&& gate.declaredCwd === path.resolve(ctx.root, configured.cwd || ".") && within(ctx.root, gate.cwd), `${gate.id} command identity differs from declaration`);
-		verifyEvidence(gate.stdout);
-		verifyEvidence(gate.stderr);
+			&& gate.declaredCwd === path.resolve(run.repoRoot, configured.cwd || ".") && within(ctx.root, gate.cwd), `${gate.id} command identity differs from declaration`);
 		requireInput(gate.stdout.path === path.join(gateDir, "command-stdout.txt") && gate.stderr.path === path.join(gateDir, "command-stderr.txt"), `${gate.id} evidence path differs from run directory`);
+		verifyEvidence(gate.stdout, dir);
+		verifyEvidence(gate.stderr, dir);
 		requireInput(!source || run.version >= 2 || !configured.artifacts.length, `${gate.id} rerun the gate to establish artifact freshness`);
 		requireInput(gate.artifacts.length === configured.artifacts.length, gate.error
 			|| run.problems.find((problem) => problem.startsWith(`${gate.id} artifact evidence:`)) || `${gate.id} missing artifact receipts`);
 		for (const [index, artifact] of gate.artifacts.entries()) {
 			requireInput(index < configured.artifacts.length && artifact.sourcePath === path.resolve(ctx.root, replace(configured.artifacts[index]))
 				&& artifact.path === path.join(gateDir, `artifact-${index}`), `${gate.id} artifact path differs from declaration`);
-			verifyEvidence(artifact, source);
+			verifyEvidence(artifact, dir, source);
 		}
 		for (const [phase, probe] of Object.entries(gate.environment || {})) {
 			requireInput(["before", "after"].includes(phase) && probe.stdout.path === path.join(gateDir, `${phase}-stdout.txt`)
 				&& probe.stderr.path === path.join(gateDir, `${phase}-stderr.txt`), `${gate.id} environment evidence path differs from run directory`);
 			requireInput(configured.environment && same(probe.argv, configured.environment.probeArgv.map(replace))
 				&& probe.cwd === gate.cwd && probe.timeoutMs === gate.timeoutMs, `${gate.id} historical environment command differs from declaration`);
-			verifyEvidence(probe.stdout);
-			verifyEvidence(probe.stderr);
+			verifyEvidence(probe.stdout, dir);
+			verifyEvidence(probe.stderr, dir);
 		}
 	}
-	return { run, manifest: declared.manifest };
+	return { run, manifest: declared.manifest, recordedDir };
 }
 
 function findingsProblems(ctx) {
@@ -458,25 +624,25 @@ function projectRule(ctx, head, declarationValue) {
 
 function check(ctx) {
 	const head = currentHead(ctx);
-	const report = { ready: false, head, problems: [], runId: null, store: ctx.store };
+	const report = { ready: false, head, problems: [], runId: null, repoRoot: ctx.root, store: ctx.store };
 	try {
 		clean(ctx, head);
 		const active = bindDeclaration(ctx, head);
-		const runPath = path.join(ctx.store, "run.json");
-		const runPointer = fs.readFileSync(runPath);
+		const runPointer = readStore(ctx, "run.json");
 		const { id, receiptSha256 } = parseJSON(runPointer);
 		report.runId = id;
-		requireInput(nonempty(receiptSha256) && hash(fs.readFileSync(path.join(ctx.store, "runs", id, "receipt.json"))) === receiptSha256, "latest run is incomplete or its receipt hash changed");
-		const { run } = readRun(ctx, id, true);
+		requireInput(typeof id === "string" && /^[0-9a-f-]+$/.test(id), "invalid run ID");
+		requireInput(nonempty(receiptSha256) && hash(readStore(ctx, "runs", id, "receipt.json")) === receiptSha256, "latest run is incomplete or its receipt hash changed");
+		const { run, recordedDir } = readRun(ctx, id, true);
 		requireInput(run.head === head, "run evidence is stale for actual HEAD");
 		requireInput(run.manifestSha256 === ctx.manifestSha256 && run.declarationId === active.id, "run evidence is stale for declaration");
 		report.problems.push(...run.problems);
 		requireInput(run.gates.length === ctx.manifest.gates.length && new Set(ids(run.gates)).size === run.gates.length, "run has missing or duplicate gate receipts");
 		for (const gate of ctx.manifest.gates) {
 			const receipt = run.gates.find((receipt) => receipt.id === gate.id);
-			const replace = (value) => value.replaceAll("{run}", path.join(ctx.store, "runs", id));
+			const replace = (value) => value.replaceAll("{run}", recordedDir);
 			requireInput(receipt && same(receipt.argv, gate.argv.map(replace)) && receipt.timeoutMs === gate.timeoutMs
-				&& receipt.cwd === fs.realpathSync(path.resolve(ctx.root, gate.cwd || ".")), `${gate.id} command receipt differs from declaration`);
+				&& fs.realpathSync.native(receipt.cwd) === fs.realpathSync.native(path.resolve(ctx.root, gate.cwd || ".")), `${gate.id} command receipt differs from declaration`);
 			requireInput(receipt.artifacts.length === gate.artifacts.length, `${gate.id} missing artifact receipts`);
 			for (const phase of gate.measurement ? ["before", "after"] : ["before"]) {
 				if (!gate.environment) continue;
@@ -491,9 +657,9 @@ function check(ctx) {
 		if (rule && rule.count > rule.maximum) report.problems.push(`changed-file count ${rule.count} exceeds project maximum ${rule.maximum}`);
 		report.problems.push(...findingsProblems(ctx));
 		clean(ctx, head);
-		requireInput(parseJSON(fs.readFileSync(path.join(ctx.store, "declaration.json"))).id === active.id,
+		requireInput(parseJSON(readStore(ctx, "declaration.json")).id === active.id,
 			"active declaration changed during check; retry");
-		requireInput(fs.readFileSync(runPath).equals(runPointer), "latest run changed during check; retry");
+		requireInput(readStore(ctx, "run.json").equals(runPointer), "latest run changed during check; retry");
 	} catch (error) { report.problems.push(error.message); }
 	report.problems = [...new Set(report.problems)];
 	report.ready = report.problems.length === 0;
@@ -503,9 +669,9 @@ function check(ctx) {
 function run(ctx) {
 	const head = currentHead(ctx);
 	const id = crypto.randomUUID();
-	const dir = path.join(ctx.store, "runs", id);
+	const dir = storePath(ctx, "runs", id);
 	fs.mkdirSync(dir, { recursive: true });
-	atomicJSON(path.join(ctx.store, "run.json"), { id });
+	atomicJSON(storePath(ctx, "run.json"), { id });
 	const receipt = { version: 2, runId: id, repoRoot: ctx.root, manifestPath: ctx.relativeManifest, head,
 		manifestSha256: ctx.manifestSha256, declarationId: null, startedAt: new Date().toISOString(), gates: [], problems: [], projectRule: null };
 	try {
@@ -517,7 +683,7 @@ function run(ctx) {
 			const replace = (value) => value.replaceAll("{run}", dir);
 			const gateDir = path.join(dir, gate.id);
 			fs.mkdirSync(gateDir);
-			const cwd = fs.realpathSync(path.resolve(ctx.root, gate.cwd || "."));
+			const cwd = fs.realpathSync.native(path.resolve(ctx.root, gate.cwd || "."));
 			requireInput(within(ctx.root, cwd), `${gate.id} cwd must be within repoRoot`);
 			const environment = {};
 			const probe = (phase) => {
@@ -545,7 +711,7 @@ function run(ctx) {
 				if (setupProblem) break;
 				const captured = path.join(gateDir, `artifact-${index}`);
 				try {
-					requireInput(fs.realpathSync(sourcePath) === sourcePath && fs.statSync(sourcePath).isFile(),
+					requireInput(fs.realpathSync.native(sourcePath) === sourcePath && fs.statSync(sourcePath).isFile(),
 						`expected a regular output file at ${sourcePath}`);
 					fs.copyFileSync(sourcePath, captured);
 					artifacts.push({ ...evidence(captured), sourcePath });
@@ -561,7 +727,7 @@ function run(ctx) {
 	atomicJSON(path.join(dir, "receipt.json"), receipt);
 	const receiptSha256 = hash(fs.readFileSync(path.join(dir, "receipt.json")));
 	fs.writeFileSync(path.join(dir, "receipt.sha256"), receiptSha256 + "\n", { flag: "wx" });
-	atomicJSON(path.join(ctx.store, "run.json"), { id, receiptSha256 });
+	atomicJSON(storePath(ctx, "run.json"), { id, receiptSha256 });
 	return check(ctx);
 }
 

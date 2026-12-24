@@ -15,7 +15,7 @@ node <Harness-package>/scripts/check-plan.mjs acceptance check acceptance.json
 
 `declare` validates the manifest and snapshots its actual clean committed head. It does not assert readiness. Declaration precedes implementation or measurement. Git history proves commit ancestry, not when a person first experimented.
 
-`run` executes every declared gate and returns a readiness report. `check` validates the latest run without executing gates. Both resolve the actual current Git head. A report has `ready`, `head`, `problems`, `runId`, and `store` fields.
+`run` executes every declared gate and returns a readiness report. `check` validates the latest run without executing gates. Both resolve the actual current Git head. A report has `ready`, `head`, `problems`, `runId`, `repoRoot`, and `store` fields. Declaration reports also include the canonical `repoRoot`.
 
 An exit code of `0` means declaration succeeded or readiness passed. An exit code of `1` means readiness failed. Invalid arguments, unreadable inputs, invalid declarations, and an occupied owner lock exit with code `2`. Errors have no stack trace.
 
@@ -111,6 +111,10 @@ The checker requires the evidence and preserves its history. Reviewers judge whe
 ## Store and freshness
 
 The default store is under the actual worktree's Git metadata directory. `--store <directory>` selects an explicit external directory. Source-tree stores fail, including ignored directories and symlinks into the source tree. Each store has a namespace derived from the real repository root and manifest path. One owner writes a namespace at a time.
+
+Filesystem identity resolves valid path aliases. Separate worktrees retain separate namespaces, including when they share an explicit store. On case-sensitive volumes, directories differing only by case remain distinct.
+
+The checker can reuse an older namespace when the supplied spelling identifies its original root and manifest. If it cannot establish that binding, use the original spelling to locate the old record or declare and run again. Preserve old records. If both old and current namespaces exist for the same spelling, the checker stops so their histories can be reconciled.
 
 The store contains immutable full declaration snapshots, per-run evidence directories, and pointers to the active declaration and latest run. Declaration snapshot IDs are SHA-256 digests. Receipts and captured evidence have SHA-256 digests. Declared artifact files are copied into the run; current readiness also rechecks their original bytes. Historical repro checks use the retained copies.
 
