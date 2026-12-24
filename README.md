@@ -8,7 +8,7 @@ Project-specific instructions stay in their projects.
 
 Guard automatic merges with current evidence and a request journal. Compare against `codex/assurance-recovery`. Incomplete. The native test rerun showed a failure. Diagnose it offline and finish negative controls before approval. Do not run a live merge. [Current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md)
 
-**Engineering assurance** · [Branch purposes and next steps](.scratch/issues/ASSURANCE-BRANCHES.md) · [11 prioritised engineering tickets](.scratch/issues/ASSURANCE.md) · [Review handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-handover/.scratch/issues/ASSURANCE-HANDOVER.md)
+**[Reproduce this branch in a fresh checkout](REVIEW-SETUP.md)** · [AH-6.5](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/engineering-assurance-2026-12-22/.scratch/issues/tickets/6/6.5.md) · [Current ticket queue](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/engineering-assurance-2026-12-22/.scratch/issues/ASSURANCE.md) · [All implementation branches](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/engineering-assurance-2026-12-22/.scratch/issues/ASSURANCE-BRANCHES.md) · [Agent checkpoints](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md#agent-checkpoints)
 
 ## Install skills
 
