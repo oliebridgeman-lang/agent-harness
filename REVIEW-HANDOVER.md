@@ -2,13 +2,13 @@
 
 ## Current review status
 
-**24 December · Interim Windows evidence.** Keep the three topics separate for owner review. Full discovery and final review remain open.
+**24 December · Saved for owner review.** [Proposed branch retirements](BRANCH-RETIREMENT.md) cover 44 of 65 remote heads. No deletion is approved. Only the reconciled roadmap under `.scratch` is approved for main. Every feature still needs validation, review and a separate owner decision.
 
-- AH-6.5 reproduced four stale denial expectations. Local guard work is testing protected-base binding, strict required checks, timeouts and request identity. Recheck using a disposable repository and fake forge only.
-- AH-6.6 [`61a87f3`](https://github.com/oliebridgeman-lang/agent-harness/commit/61a87f3) with setup `cc47ee5` passed 14/14 independent focused Windows tests, including the Node gate. Unchanged feature behavior, setup and teardown failures and ignored CLI results no longer qualify. Retain the earlier intermittent Git helper failure alongside the clean rerun.
-- AH-6.8 [`52b34af`](https://github.com/oliebridgeman-lang/agent-harness/commit/52b34af) passed 31 focused tests and the 53-skill validator. Independent fake transport probes denied missing evidence, invented cases, denied checks, bad pins and tested sensitive strings. A permitted 604-byte packet contained two distinct diagnostics. Restored replay was denied. Use this pin instead of the older guide SHA. Host approval of disclosure content and durable v2 ledger storage remain essential.
+- AH-6.5 `3388870` with guide `b87b96d` passed independent guard (6) and publication (26) tests. The implementer also reported 14 receipt and 18 orchestration passes. The host must isolate credentials and trusted pins from the caller. Keep live automatic landing disabled pending evidence of that boundary and protected-queue enforcement. Full discovery remains outstanding.
+- AH-6.6 `61a87f3` with guide `cc47ee5` passed 14/14 independent Windows checks, including the Node gate. Unchanged feature behavior, fixture failures and ignored CLI results no longer qualify. Full discovery pending.
+- AH-6.8 `52b34af` with guide `a2fb92e` passed 31 focused tests and the 53-skill validator. Offline probes rejected unbound cases, missing evidence and duplicate calls. Full Windows discovery **failed** with 526 run, 71 failures, 35 errors and 31 skips. Investigate local Git and Bash fixture access in disposable checkouts and rerun. Host disclosure approval and durable v2 ledger storage remain necessary.
 
-Historical snapshots below are for reproduction only. No live merges or paid evaluations. Count delegation and retries per independently verified outcome. Unknown cost remains unknown.
+Historical snapshots below are for reproduction only. No paid evaluations. Count delegation and retries per independently verified outcome. Unknown cost remains unknown.
 
 ## Reproduce in a fresh checkout
 
