@@ -1,0 +1,103 @@
+{
+  "arms": {
+    "baseline": {
+      "acceptedTasks": 2,
+      "attempts": 2,
+      "cachedTokens": 0,
+      "cases": {
+        "task-a": {
+          "accepted": true,
+          "disagreement": false,
+          "firstPass": true,
+          "repeats": [
+            {
+              "accepted": true,
+              "firstPass": true
+            }
+          ]
+        },
+        "task-b": {
+          "accepted": true,
+          "disagreement": false,
+          "firstPass": true,
+          "repeats": [
+            {
+              "accepted": true,
+              "firstPass": true
+            }
+          ]
+        }
+      },
+      "criticalFalsePass": 0,
+      "disagreeingTasks": 0,
+      "elapsedSeconds": 2,
+      "failedAttempts": 0,
+      "falseReady": 0,
+      "firstPassTasks": 2,
+      "humanMinutes": 0,
+      "inputTokens": 980,
+      "missedDefects": 0,
+      "modelCalls": 0,
+      "outputTokens": 20,
+      "priceUsd": null,
+      "tasks": 2,
+      "tokensPerAcceptedTask": 500.0,
+      "totalTokens": 1000,
+      "unnecessaryHolds": 0,
+      "usdPerAcceptedTask": null
+    },
+    "candidate": {
+      "acceptedTasks": 2,
+      "attempts": 2,
+      "cachedTokens": 0,
+      "cases": {
+        "task-a": {
+          "accepted": true,
+          "disagreement": false,
+          "firstPass": true,
+          "repeats": [
+            {
+              "accepted": true,
+              "firstPass": true
+            }
+          ]
+        },
+        "task-b": {
+          "accepted": true,
+          "disagreement": false,
+          "firstPass": true,
+          "repeats": [
+            {
+              "accepted": true,
+              "firstPass": true
+            }
+          ]
+        }
+      },
+      "criticalFalsePass": 0,
+      "disagreeingTasks": 0,
+      "elapsedSeconds": 2,
+      "failedAttempts": 0,
+      "falseReady": 0,
+      "firstPassTasks": 2,
+      "humanMinutes": 0,
+      "inputTokens": 880,
+      "missedDefects": 0,
+      "modelCalls": 0,
+      "outputTokens": 20,
+      "priceUsd": null,
+      "tasks": 2,
+      "tokensPerAcceptedTask": 450.0,
+      "totalTokens": 900,
+      "unnecessaryHolds": 0,
+      "usdPerAcceptedTask": null
+    }
+  },
+  "disposition": "ACCEPT",
+  "inputRevision": "995b6a3960bbd5f51177e92efaa8eeebf2f4658c04abe8acf5a91044b7e601d4",
+  "priceSavings": null,
+  "reasonIds": [
+    "FIXED_CORPUS_RULES_MET"
+  ],
+  "tokenSavings": 0.1
+}
