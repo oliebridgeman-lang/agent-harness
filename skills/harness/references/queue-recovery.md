@@ -147,6 +147,11 @@ For an open PR, a completed unit or action receipt cannot replace a passing
 current-head verdict. Failed verification needs a fix. Blocked verification
 holds for the environment. Missing or type-check-only evidence needs behavioral
 verification. Pickup preserves completed receipts while reporting that work.
+Supply `--trusted-reviewer <GitHub-user-ID>` and `--author <pr>=<GitHub-user-ID>`
+for each trusted reviewer and patch author to evaluate independent evidence.
+The [store contract](orchestration-store.md) defines the authenticated review,
+evidence digest, and supersession requirements. Without that policy, reports
+remain informational. A conflicting review holds for reconciliation.
 
 For a confirmed active owner, continue observation instead of dispatching a
 second writer. Read the replacement packet's `operator_gates` before dispatch.

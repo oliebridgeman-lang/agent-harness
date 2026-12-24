@@ -4,6 +4,7 @@
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,10 @@ from uuid import uuid4
 
 
 UNIT_FIELDS = ("id", "track", "state", "branch", "pr", "sha", "brief")
-LEDGER_FIELDS = ("pr", "sha", "verdict", "evidence", "verifier", "ts")
+LEGACY_LEDGER_FIELDS = ("pr", "sha", "verdict", "evidence", "verifier", "ts")
+PREVIOUS_LEDGER_FIELDS = LEGACY_LEDGER_FIELDS + ("event_id", "repository", "base", "review_id", "reviewer_id",
+                                                "authors", "evidence_sha256", "supersedes")
+LEDGER_FIELDS = PREVIOUS_LEDGER_FIELDS + ("review_claim",)
 POINTER_FIELDS = ("ts", "agent", "unit", "status", "report")
 VERDICTS = ("live-ui-verified", "unit-test-verified", "type-check-only",
             "verifier-blocked", "verifier-failed")
@@ -30,6 +34,22 @@ class StoreError(Exception):
 
 
 class Missing(StoreError):
+    pass
+
+
+class ForgeReadError(StoreError):
+    pass
+
+
+class ForgeNotFound(StoreError):
+    pass
+
+
+class UntrustedReview(StoreError):
+    pass
+
+
+class PatchIdentityError(StoreError):
     pass
 
 
@@ -77,12 +97,46 @@ def read_table(path, fields):
         if len(values) != len(fields):
             raise StoreError(f"{path.name} has a malformed row")
         result.append(dict(zip(fields, values)))
-    keys = ("id",) if fields == UNIT_FIELDS else ("pr", "sha")
+    keys = (("id",) if fields == UNIT_FIELDS else ("event_id",) if fields in (LEDGER_FIELDS, PREVIOUS_LEDGER_FIELDS)
+            else ("pr", "sha"))
     if len({tuple(row[key] for key in keys) for row in result}) != len(result):
         raise StoreError(f"{path.name} has duplicate keys")
-    if fields == LEDGER_FIELDS and any(row["verdict"] not in VERDICTS for row in result):
+    if fields in (LEDGER_FIELDS, PREVIOUS_LEDGER_FIELDS, LEGACY_LEDGER_FIELDS) and any(row["verdict"] not in VERDICTS for row in result):
         raise StoreError("ledger.tsv has an invalid verdict")
     return result
+
+
+def event_identity(row):
+    fields = [field for field in LEDGER_FIELDS if field not in ("event_id", "ts")]
+    if not row.get("review_claim"):
+        fields.remove("review_claim")
+    if row.get("reviewer_id"):
+        fields.remove("evidence")
+    data = {field: row[field] for field in fields}
+    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def read_ledger(store):
+    path = store / "ledger.tsv"
+    try:
+        header = path.open(encoding="utf-8")
+        with header:
+            fields = tuple(header.readline().rstrip("\r\n").split("\t"))
+    except OSError as exc:
+        raise StoreError(f"cannot read ledger.tsv: {exc}") from exc
+    if fields not in (LEGACY_LEDGER_FIELDS, PREVIOUS_LEDGER_FIELDS, LEDGER_FIELDS):
+        raise StoreError("ledger.tsv has an invalid header")
+    rows = read_table(path, fields)
+    if fields == LEGACY_LEDGER_FIELDS:
+        for row in rows:
+            row.update(dict.fromkeys(LEDGER_FIELDS[len(LEGACY_LEDGER_FIELDS):], ""))
+            row["event_id"] = event_identity(row)
+    elif fields == PREVIOUS_LEDGER_FIELDS:
+        for row in rows:
+            row["review_claim"] = ""
+    if any(row["event_id"] != event_identity(row) for row in rows):
+        raise StoreError("ledger.tsv has a damaged event identity")
+    return rows
 
 
 def write_table(path, fields, rows):
@@ -134,13 +188,16 @@ def gh_json(arguments, repo):
         result = subprocess.run(["gh", *arguments], cwd=repo, capture_output=True,
                                 text=True, timeout=60, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise StoreError(f"gh read failed: {exc}") from exc
+        raise ForgeReadError(f"gh read failed: {exc}") from exc
     if result.returncode:
-        raise StoreError(f"gh read failed: {result.stderr.strip()}")
+        error = result.stderr.strip()
+        if "HTTP 404" in error:
+            raise ForgeNotFound(f"gh read failed: {error}")
+        raise ForgeReadError(f"gh read failed: {error}")
     try:
         return json.loads(result.stdout)
     except ValueError as exc:
-        raise StoreError("gh returned invalid JSON") from exc
+        raise ForgeReadError("gh returned invalid JSON") from exc
 
 
 def resolve_frontier(repo, expected):
@@ -337,7 +394,7 @@ def changes(previous, current):
 
 def render_status(store):
     units = read_table(store / "units.tsv", UNIT_FIELDS)
-    ledger = read_table(store / "ledger.tsv", LEDGER_FIELDS)
+    ledger = read_ledger(store)
     current = frontier(store)
     gates = read_gates(store)
     summary = {"unitStates": counts(units, "state"), "ledgerVerdicts": counts(ledger, "verdict"),
@@ -362,6 +419,211 @@ def render_status(store):
     atomic_write(path, text)
     return {"units": units, "ledger": ledger, "frontier": current, "gates": gates,
             "summary": summary, "changed": changed}
+
+
+def oid(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value) is not None
+
+
+def author_policy(values):
+    result = {}
+    for value in values or []:
+        match = re.fullmatch(r"([1-9]\d*)=([1-9]\d*)", value)
+        if not match:
+            raise StoreError("--author must be PR=GitHub-user-ID")
+        result.setdefault(int(match[1]), set()).add(int(match[2]))
+    return result
+
+
+def evidence_digest(store, name):
+    path = Path(name)
+    if not path.is_absolute():
+        path = store / path
+    if not path.is_file():
+        raise StoreError("evidence file is missing or is not a regular file")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(65536), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise StoreError(f"duplicate JSON key in review attestation: {key}")
+        result[key] = value
+    return result
+
+
+def same_repository(left, right):
+    return isinstance(left, str) and isinstance(right, str) and left.casefold() == right.casefold()
+
+
+def pull_identity(repo_path, repository, pr, head, base, authors):
+    if (not isinstance(repository, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", repository)
+            or type(pr) is not int or pr < 1 or not oid(head) or not oid(base) or not authors
+            or any(type(author) is not int or author < 1 for author in authors)):
+        raise PatchIdentityError("trusted verification requires repository, full head/base SHAs and author IDs")
+    try:
+        row = gh_json(["api", f"repos/{repository}/pulls/{pr}"], repo_path)
+    except StoreError as exc:
+        raise PatchIdentityError(f"forge PR identity unavailable: {exc}") from exc
+    try:
+        identity = (row["number"], row["state"], row["head"]["sha"], row["base"]["sha"],
+                    row["base"]["repo"]["full_name"], row["user"]["id"])
+    except (KeyError, TypeError) as exc:
+        raise PatchIdentityError("forge returned incomplete PR identity") from exc
+    number, state, actual_head, actual_base, actual_repo, author = identity
+    if (type(number) is not int or number != pr or state != "open" or actual_head != head
+            or actual_base != base or not isinstance(actual_repo, str)
+            or not same_repository(actual_repo, repository) or type(author) is not int
+            or author < 1 or author not in authors):
+        raise PatchIdentityError("forge PR identity, base or author differs from the requested scope")
+    return number, state, actual_head, actual_base, actual_repo.casefold(), author
+
+
+def read_review_claim(repo_path, repository, pr, head, base, authors, trusted, review_id, verdict=None):
+    if not repo_path or not Path(repo_path).is_dir() or not trusted or not authors:
+        raise StoreError("trusted verification requires a repository path, reviewer allowlist and author IDs")
+    before = pull_identity(repo_path, repository, pr, head, base, authors)
+    review = gh_json(["api", f"repos/{repository}/pulls/{pr}/reviews/{review_id}"], repo_path)
+    after = pull_identity(repo_path, repository, pr, head, base, authors)
+    if before != after:
+        raise PatchIdentityError("PR identity changed during review verification")
+    try:
+        reviewer = review["user"]["id"]
+        login = review["user"]["login"]
+        if type(review["id"]) is not int or review["id"] != review_id or type(reviewer) is not int or reviewer < 1:
+            raise StoreError("forge returned an incomplete review identity")
+        if reviewer not in trusted or reviewer in authors:
+            raise UntrustedReview("review author is outside the independent reviewer policy")
+        if oid(review.get("commit_id")) and review["commit_id"] != head:
+            raise UntrustedReview("review belongs to a different head")
+        body = review["body"]
+        marker = "<!-- harness-verdict-v1 -->\n"
+        if body is None or isinstance(body, str) and not body.startswith(marker):
+            raise UntrustedReview("review lacks the Harness verdict attestation")
+        if not isinstance(body, str):
+            raise StoreError("forge returned an incomplete review body")
+        submitted = datetime.fromisoformat(review["submitted_at"].replace("Z", "+00:00"))
+        claim = json.loads(body[len(marker):], object_pairs_hook=unique_json_object)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise StoreError("forge returned a malformed review attestation") from exc
+    shape(claim, {"schema_version", "repository", "pr", "head", "base", "authors", "verdict",
+                  "evidence_sha256", "supersedes"}, "review attestation")
+    actual_verdict = claim["verdict"]
+    states = {"live-ui-verified": "APPROVED", "unit-test-verified": "APPROVED",
+              "verifier-failed": "CHANGES_REQUESTED", "verifier-blocked": "COMMENTED",
+              "type-check-only": "COMMENTED"}
+    if not isinstance(actual_verdict, str) or actual_verdict not in states:
+        raise StoreError("review attestation has an invalid verdict")
+    if (type(claim["schema_version"]) is int and claim["schema_version"] == 1
+            and type(claim["pr"]) is int and claim["pr"] > 0 and isinstance(claim["repository"], str)
+            and re.fullmatch(r"[\w.-]+/[\w.-]+", claim["repository"]) and oid(claim["head"]) and oid(claim["base"])
+            and (claim["pr"] != pr or not same_repository(claim["repository"], repository)
+                 or claim["head"] != head or claim["base"] != base)):
+        raise UntrustedReview("review attestation belongs to a different patch")
+    if (review.get("commit_id") != head or review.get("state") != states[actual_verdict]
+            or not isinstance(login, str) or not login
+            or submitted.utcoffset() is None or submitted.timestamp() > time.time()):
+        raise StoreError("review identity, independence, state or submission time is invalid")
+    digest = claim["evidence_sha256"]
+    if (type(claim["schema_version"]) is not int or claim["schema_version"] != 1
+            or type(claim["pr"]) is not int or claim["pr"] != pr or not same_repository(claim["repository"], repository)
+            or claim["head"] != head or claim["base"] != base or not isinstance(claim["authors"], list)
+            or any(type(author) is not int for author in claim["authors"]) or claim["authors"] != sorted(authors)
+            or (verdict is not None and actual_verdict != verdict) or not isinstance(digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise StoreError("review attestation does not match the patch, authors, verdict or evidence")
+    refs = claim["supersedes"]
+    if (not isinstance(refs, list) or any(not isinstance(ref, str) or not re.fullmatch(r"[0-9a-f]{64}", ref)
+                                          for ref in refs) or len(set(refs)) != len(refs)):
+        raise StoreError("review attestation has invalid supersession references")
+    return {"verdict": actual_verdict, "reviewer_id": str(reviewer), "verifier": login, "evidence_sha256": digest,
+            "supersedes": json.dumps(sorted(refs), separators=(",", ":")), "submitted": submitted.timestamp()}
+
+
+def read_attestation(store, repo_path, repository, pr, head, base, authors, trusted, review_id, evidence, verdict):
+    claim = read_review_claim(repo_path, repository, pr, head, base, authors, trusted, review_id, verdict)
+    if claim["evidence_sha256"] != evidence_digest(store, evidence):
+        raise StoreError("review evidence differs from the authenticated digest")
+    return claim
+
+
+def ledger_decision(store, repository, pr, head, base, trusted_reviewers, repo_path, authors):
+    rows = [row for row in read_ledger(store) if row["pr"] == str(pr) and row["sha"] == head]
+    result = {"pr": str(pr), "sha": head, "verdict": "NOT-VERIFIED", "status": "HOLD",
+              "events": rows, "reasons": [], "current_head_ledger": None, "reconciliation_required": False}
+    if not repository or not base or not trusted_reviewers or not authors or not repo_path:
+        result["reasons"].append("trusted reviewer policy, patch identity and author IDs are required")
+        return result
+    candidates = [row for row in rows if same_repository(row["repository"], repository) and row["base"] == base
+                  and row["reviewer_id"] and row["review_id"]]
+    valid = {}
+    for row in candidates:
+        try:
+            if row["authors"] != json.dumps(sorted(authors), separators=(",", ":")):
+                raise StoreError("author policy differs from the attestation")
+            attestation = read_attestation(store, repo_path, row["repository"], pr, head, base, authors,
+                                           trusted_reviewers, int(row["review_id"]), row["evidence"], row["verdict"])
+            if any(attestation[field] != row[field] for field in ("reviewer_id", "verifier", "evidence_sha256", "supersedes")):
+                raise StoreError("stored review differs from authenticated forge evidence")
+            valid[row["event_id"]] = (row, attestation["submitted"])
+        except (StoreError, OSError, ValueError, TypeError) as exc:
+            result["reasons"].append(f"event {row['event_id']}: {exc}")
+    verified_reviews = {
+        row["review_id"]: {"verdict": row["verdict"], "reviewer_id": row["reviewer_id"], "verifier": row["verifier"],
+                           "evidence_sha256": row["evidence_sha256"], "supersedes": row["supersedes"], "submitted": submitted}
+        for row, submitted in valid.values()}
+    for row in rows:
+        if (not same_repository(row["repository"], repository) or row["base"] != base or row["reviewer_id"]
+                or not row["review_id"]):
+            continue
+        try:
+            saved_claim = json.loads(row["review_claim"]) if row["review_claim"] else None
+            if saved_claim and saved_claim not in ({"unverified": True}, {"not_found": True}, {"untrusted": True}) and row["authors"] != json.dumps(sorted(authors), separators=(",", ":")):
+                raise PatchIdentityError("recorded review author policy differs from the current policy")
+            claim = read_review_claim(repo_path, repository, pr, head, base, authors, trusted_reviewers,
+                                      int(row["review_id"]))
+            if saved_claim and saved_claim not in ({"unverified": True}, {"not_found": True}, {"untrusted": True}) and claim != saved_claim:
+                raise PatchIdentityError("authenticated review changed since recording")
+        except (ForgeReadError, PatchIdentityError) as exc:
+            result["reasons"].append(f"event {row['event_id']}: cannot reconcile review: {exc}")
+        except (StoreError, OSError, ValueError, TypeError) as exc:
+            if not ((row["review_claim"] == '{"not_found":true}' and isinstance(exc, ForgeNotFound)) or
+                    (row["review_claim"] == '{"untrusted":true}' and isinstance(exc, UntrustedReview))):
+                result["reasons"].append(f"event {row['event_id']}: recorded review cannot be revalidated: {exc}")
+        else:
+            if verified_reviews.get(row["review_id"]) != claim:
+                result["reasons"].append(f"event {row['event_id']}: authenticated review requires a verified ledger receipt")
+    if result["reasons"]:
+        result["reconciliation_required"] = True
+        return result
+    superseded = set()
+    for event_id, (row, submitted) in valid.items():
+        for prior in json.loads(row["supersedes"]):
+            if prior not in valid or prior == event_id or valid[prior][1] >= submitted or valid[prior][0]["review_id"] == row["review_id"]:
+                result["reasons"].append(f"event {event_id} has an unverified or non-earlier supersession")
+            else:
+                superseded.add(prior)
+    if result["reasons"]:
+        result["reconciliation_required"] = True
+        return result
+    remaining = [row for event_id, (row, _) in valid.items() if event_id not in superseded]
+    verdicts = {row["verdict"] for row in remaining}
+    if not remaining:
+        result["reasons"].append("no authenticated independent verdict for this patch")
+    elif len(verdicts) != 1:
+        result["verdict"] = "RECONCILE"
+        result["reconciliation_required"] = True
+        result["reasons"].append("conflicting independent verdicts require an explicit later recheck")
+    else:
+        verdict = next(iter(verdicts))
+        result.update(verdict=verdict, current_head_ledger=remaining[-1])
+        result["status"] = "PASS" if verdict in ("live-ui-verified", "unit-test-verified") else "FAIL" if verdict == "verifier-failed" else "HOLD"
+    return result
 
 
 def operate(args, store):
@@ -403,22 +665,51 @@ def operate(args, store):
         return [row for row in rows if (args.state is None or row["state"] == cell(args.state))
                 and (args.track is None or row["track"] == cell(args.track))]
     if args.command == "ledger":
-        rows = read_table(store / "ledger.tsv", LEDGER_FIELDS)
+        rows = read_ledger(store)
         if args.action == "summary":
             return counts(rows, "verdict")
         sha = required(args.sha, "SHA")
-        row = next((row for row in rows if row["pr"] == str(args.pr) and row["sha"] == sha), None)
+        authors = author_policy(args.author).get(args.pr, set())
+        trusted = set(args.trusted_reviewer or [])
         if args.action == "check":
-            if row is None:
-                return {"pr": str(args.pr), "sha": sha, "verdict": "NOT-VERIFIED"}
-            return row
+            return ledger_decision(store, args.repository, args.pr, sha, args.base, trusted, args.repo, authors)
         value = {"pr": str(args.pr), "sha": sha, "verdict": args.verdict,
-                 "evidence": required(args.evidence, "evidence"), "verifier": cell(args.verifier or ""), "ts": now()}
-        if row is not None:
-            rows.remove(row)
-        rows.append(value)
-        write_table(store / "ledger.tsv", LEDGER_FIELDS, rows)
-        return value
+                 "evidence": required(args.evidence, "evidence"), "verifier": cell(args.verifier or ""), "ts": now(),
+                 "repository": cell(args.repository or ""), "base": cell(args.base or ""), "review_id": str(args.review_id or ""),
+                 "reviewer_id": "", "authors": json.dumps(sorted(authors), separators=(",", ":")),
+                 "evidence_sha256": "", "supersedes": "[]", "review_claim": ""}
+        reason = "no authenticated review supplied"
+        if args.review_id:
+            try:
+                attestation = read_review_claim(args.repo, args.repository, args.pr, sha, args.base, authors,
+                                               trusted, args.review_id)
+                value["review_claim"] = json.dumps(attestation, sort_keys=True, separators=(",", ":"))
+                if attestation["verdict"] != args.verdict:
+                    raise StoreError("reported verdict differs from the authenticated review")
+                if attestation["evidence_sha256"] != evidence_digest(store, value["evidence"]):
+                    raise StoreError("review evidence differs from the authenticated digest")
+                for field in ("reviewer_id", "verifier", "evidence_sha256", "supersedes"):
+                    value[field] = attestation[field]
+                value["review_claim"] = ""
+                reason = None
+            except (ForgeReadError, PatchIdentityError) as exc:
+                value["review_claim"] = '{"unverified":true}'
+                reason = str(exc)
+            except (StoreError, OSError, ValueError, TypeError) as exc:
+                if not value["review_claim"]:
+                    value["review_claim"] = ('{"untrusted":true}' if isinstance(exc, UntrustedReview) else
+                                             '{"not_found":true}' if isinstance(exc, ForgeNotFound) else '{"unverified":true}')
+                reason = str(exc)
+        value["event_id"] = event_identity(value)
+        existing = next((row for row in rows if row["event_id"] == value["event_id"] or (
+            same_repository(row["repository"], value["repository"]) and row["event_id"] == event_identity(
+                {**value, "repository": row["repository"]}))), None)
+        if existing is None:
+            rows.append(value)
+            write_table(store / "ledger.tsv", LEDGER_FIELDS, rows)
+        else:
+            value = existing
+        return {**value, "authority": "authenticated-review" if reason is None else "informational", "reason": reason}
     if args.command == "inbox":
         inbox, claimed = store / "inbox", store / "inbox-claimed"
         inbox.mkdir(exist_ok=True)
@@ -498,7 +789,7 @@ def operate(args, store):
         if not expected:
             raise StoreError("set --prs <bottom-up PR list> to declare the stack scope")
         discovered = resolve_frontier(Path(repo_arg).resolve(), expected)
-        if old.get("repository") and old["repository"] != discovered["repository"]:
+        if old.get("repository") and not same_repository(old["repository"], discovered["repository"]):
             raise StoreError("repository does not match the saved frontier; use the correct store")
         rows = discovered["prs"]
         value = {**discovered, "generation": old["generation"] + 1,
@@ -635,7 +926,7 @@ def recovery_snapshot(store):
             for path, pointer in zip(sorted(target.glob("*.tsv")), pointers(target)):
                 inbox[name]["pointers"].append({"filename": path.name, "batch": batch, **pointer})
     return {"units": read_table(store / "units.tsv", UNIT_FIELDS),
-            "ledger": read_table(store / "ledger.tsv", LEDGER_FIELDS), "frontier": frontier(store),
+            "ledger": read_ledger(store), "frontier": frontier(store),
             "gates": read_gates(store), "standing": standing(store), "inbox": inbox}
 
 
@@ -653,14 +944,17 @@ def validate_saved_snapshot(value):
             raise StoreError(f"checkpoint snapshot.{field} must be a list")
         keys = []
         for row in value[field]:
-            shape(row, fields, f"checkpoint snapshot.{field} row")
+            if field == "ledger" and isinstance(row, dict) and set(row) == set(LEGACY_LEDGER_FIELDS):
+                shape(row, LEGACY_LEDGER_FIELDS, f"checkpoint snapshot.{field} row")
+            else:
+                shape(row, fields, f"checkpoint snapshot.{field} row")
             if any(not isinstance(item, str) for item in row.values()):
                 raise StoreError(f"checkpoint snapshot.{field} row must contain strings")
             if field == "ledger" and row["verdict"] not in VERDICTS:
                 raise StoreError("checkpoint snapshot has an invalid ledger verdict")
             if field == "units" and row["pr"] and not re.fullmatch(r"[1-9]\d*", row["pr"]):
                 raise StoreError("checkpoint snapshot has an invalid unit PR")
-            keys.append(row["id"] if field == "units" else (row["pr"], row["sha"]))
+            keys.append(row["id"] if field == "units" else row.get("event_id", (row["pr"], row["sha"])))
         if len(set(keys)) != len(keys):
             raise StoreError(f"checkpoint snapshot.{field} has duplicate keys")
     current_frontier = value["frontier"]
@@ -902,6 +1196,8 @@ def pickup(args, store):
     repo = Path(metadata["repository"]["path"])
     prs = recovery_prs(metadata, current, repo, saved["snapshot"])
     owners, host_error, host_expires = host_observation(args, {row["owner_id"] for row in metadata["units"]}, repo)
+    authors = author_policy(args.author)
+    trusted = set(args.trusted_reviewer or [])
     old_prs = {row["pr"]: row for row in saved["snapshot"]["frontier"]["prs"]}
     frontier_merged = {row["pr"] for row in current["frontier"]["prs"] if row["state"] == "MERGED"}
     old_units = {row["id"]: row for row in saved["snapshot"]["units"]}
@@ -937,9 +1233,18 @@ def pickup(args, store):
         merged = forge_state == "MERGED" or (saved_merged and observed_state == "UNKNOWN")
         merge_claim = saved_merged or number in frontier_merged or (live and live["state"] == "merged")
         old_sha = (old["sha"] if old else None) or old_prs.get(number, {}).get("sha")
-        ledger = next((row for row in current["ledger"] if observed and observed["sha"]
-                       and row["pr"] == str(number) and row["sha"] == observed["sha"]), None)
-        verification = ledger["verdict"] if ledger else "NOT-VERIFIED"
+        decision = {"verdict": "NOT-VERIFIED", "status": "HOLD", "reasons": ["no current trusted verification"],
+                    "current_head_ledger": None, "events": []}
+        if observed and observed["state"] == "OPEN" and trusted and authors.get(number):
+            try:
+                pull = gh_json(["api", f"repos/{metadata['repository']['name']}/pulls/{number}"], repo)
+                base = pull["base"]["sha"]
+                decision = ledger_decision(store, metadata["repository"]["name"], number, observed["sha"], base,
+                                           trusted, repo, authors[number])
+            except (StoreError, OSError, KeyError, TypeError) as exc:
+                decision["reasons"] = [f"current patch identity unavailable: {exc}"]
+        ledger = decision["current_head_ledger"]
+        verification = decision["verdict"]
         changed_head = bool(observed and observed["sha"] and old_sha and observed["sha"] != old_sha)
         pending = [action for action in unit["next_actions"] if action["status"] == "pending"]
         completed = [action for action in unit["next_actions"] if action["status"] == "completed"]
@@ -966,7 +1271,12 @@ def pickup(args, store):
             action = "hold; reconcile PR closed without merge"
         elif live["state"] in ("done", "merged", "completed", "landed") and (
                 not number or verification in ("unit-test-verified", "live-ui-verified")):
-            action = "complete; preserve completed work and receipts and do not dispatch"
+            action = ("preserve completed work and receipts; local completion supplies no independent verification"
+                      if not number else "complete; preserve completed work and receipts and do not dispatch")
+        elif verification == "RECONCILE" or (decision["reasons"] and decision["events"] and
+                                            any(row["reviewer_id"] for row in decision["events"]) and
+                                            verification == "NOT-VERIFIED" and trusted):
+            action = "hold; reconcile independent verification evidence before dispatch"
         elif number and verification == "verifier-blocked":
             action = "hold; current-head verification is blocked, reconcile the environment before retrying"
         elif classification == "active":
@@ -1002,7 +1312,7 @@ def pickup(args, store):
                   "retained_completions": unit_completions,
                   "checkpoint_completions": [row for row in historical if row["unit"] == unit["id"]],
                   "published_pr": observed, "verification": verification,
-                  "current_head_ledger": ledger,
+                  "current_head_ledger": ledger, "ledger_decision": decision,
                   "evidence_status": "unknown" if number and (not observed or observed["state"] == "UNKNOWN") else
                                      "stale" if changed_head and not ledger else "current" if ledger else "unverified",
                   "completed_action_receipts": completed}
@@ -1040,6 +1350,8 @@ def parser():
     host = recovery.add_mutually_exclusive_group()
     host.add_argument("--host-state")
     host.add_argument("--host-command")
+    recovery.add_argument("--trusted-reviewer", type=positive_integer, action="append", default=[])
+    recovery.add_argument("--author", action="append", default=[], metavar="PR=ID")
     for command, actions in (("unit", ("add", "set", "get", "list", "counts")),
                              ("ledger", ("record", "check", "summary")),
                              ("inbox", ("push", "drain", "count", "peek", "ack")),
@@ -1064,10 +1376,16 @@ def parser():
             elif command == "ledger" and action in ("record", "check"):
                 item.add_argument("pr", type=positive_integer)
                 item.add_argument("sha")
+                item.add_argument("--repository")
+                item.add_argument("--base")
+                item.add_argument("--repo", help="repository checkout for authenticated forge reads")
+                item.add_argument("--trusted-reviewer", type=positive_integer, action="append", default=[])
+                item.add_argument("--author", action="append", default=[], metavar="PR=ID")
                 if action == "record":
                     item.add_argument("verdict", choices=VERDICTS)
                     item.add_argument("--evidence", required=True)
                     item.add_argument("--verifier")
+                    item.add_argument("--review-id", type=positive_integer)
             elif command == "inbox":
                 if action == "push":
                     for field in ("agent", "unit", "status"):
@@ -1135,7 +1453,7 @@ def main(argv=None):
             with locked(store):
                 value = checkpoint(args, store) if args.command == "checkpoint" else operate(args, store)
         print(json.dumps(value, indent=2) if args.json else compact(value))
-        return 2 if isinstance(value, dict) and value.get("verdict") == "NOT-VERIFIED" else 0
+        return 2 if isinstance(value, dict) and value.get("verdict") in ("NOT-VERIFIED", "RECONCILE") else 0
     except Missing as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
