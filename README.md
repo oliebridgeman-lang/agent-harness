@@ -4,7 +4,7 @@ Portable agent skills, scripts, and conventions maintained across projects.
 Public skills are adapted deliberately, with sources and revisions tracked in [the registry](registry/skills.json).
 Project-specific instructions stay in their projects.
 
-**Engineering assurance** · [Branch purposes and next steps](.scratch/issues/ASSURANCE-BRANCHES.md) · [11 prioritised engineering tickets](.scratch/issues/ASSURANCE.md) · [Review handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-handover/.scratch/issues/ASSURANCE-HANDOVER.md)
+**Engineering assurance** · [Implementation branches and setup](.scratch/issues/ASSURANCE-BRANCHES.md) · [11 engineering tickets](.scratch/issues/ASSURANCE.md) · [Current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md)
 
 ## Install skills
 

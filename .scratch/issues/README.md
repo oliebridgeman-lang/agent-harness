@@ -1,6 +1,6 @@
 # Engineering tickets
 
-Use the [branch guide](ASSURANCE-BRANCHES.md) to find each ticket’s implementation, rationale and next check.
+The [branch guide](ASSURANCE-BRANCHES.md) lists the six review branches, their dependencies and how to reproduce each change. See the [current handover](https://github.com/oliebridgeman-lang/agent-harness/blob/codex/assurance-review-2026-12-23/REVIEW-HANDOVER.md).
 
 Start with the [prioritised engineering assurance queue](ASSURANCE.md). Its 11 tickets are grouped under `tickets/6/`. The queue records dependencies, deterministic acceptance rules and the disposition of every earlier main and upstream research ticket.
 
