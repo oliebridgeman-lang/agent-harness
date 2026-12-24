@@ -5,6 +5,7 @@ import argparse
 from dataclasses import dataclass
 import importlib.util
 import json
+import re
 from pathlib import Path
 import sys
 import threading
@@ -102,6 +103,26 @@ def fingerprint(host):
             str(Path(host.repo).resolve()), host.sharing, host.sharing_pin)
 
 
+# Defense in depth for common accidental disclosures. The host must still
+# approve each field and use a disclosure policy appropriate to its data.
+_SENSITIVE = re.compile(
+    r"(?i)(?:\b(?:sk-[a-z0-9_-]{6,}|gh[pousr]_[a-z0-9_]{12,}|AKIA[A-Z0-9]{12,})"
+    r"|\b(?:token|password|secret|api[_-]?key|authorization)\s*[:=]\s*\S+"
+    r"|(?:^|[\s\x22\x27=(])(?:[a-z]:[\\/]|/|~[/\\]|\\\\)"
+    r"|[\w.-]+[/\\][\w.-]+"
+    r"|\bignore (?:all |previous |prior )*instructions\b)"
+)
+
+
+def safe_disclosure(value):
+    return (preflight.text(value) and not _SENSITIVE.search(value)
+            and all(ord(c) >= 32 or c in "\n\t" for c in value))
+
+
+def content_key(value):
+    return preflight.sha256(preflight.canonical(value))
+
+
 def packet_for(report, snapshot, sharing):
     require(sharing["permitted"], "sharing denied")
     questions = {q["id"]: q["question"] for q in report["questions"]}
@@ -110,13 +131,30 @@ def packet_for(report, snapshot, sharing):
     checks = {check["id"]: check for check in report["checks"]}
     require(all(i in checks and checks[i]["status"] == "PASS" for i in sharing["checkIds"]),
             "evidence check unavailable")
+    # A case is an actual selected semantic question in this preflight.
+    # Include the complete selected set for this question, including aliases.
+    cases = {q["id"] for q in report["questions"] if q["question"] == sharing["questionText"]}
+    require(cases and set(sharing["caseIds"]) == cases and question_id in cases,
+            "unresolved cases do not match")
+    require(all(safe_disclosure(value) for value in
+                [sharing["goal"], sharing["questionText"], *cases, *sharing["checkIds"]]),
+            "unsafe disclosure")
+    require(bool(sharing["evidence"]), "missing evidence")
     evidence = {}
+    covered = set()
     for item in sharing["evidence"]:
         check = checks[item["checkId"]]
-        require(item["snippet"] in check[item["stream"]]["excerpt"], "required snippet unavailable")
-        evidence[item["id"]] = {**item, "pointer": "check:" + item["checkId"] + ":" + item["stream"]}
+        require(safe_disclosure(item["snippet"]) and safe_disclosure(item["id"])
+                and item["snippet"] in check[item["stream"]]["excerpt"],
+                "required snippet unavailable or unsafe")
+        content = {key: item[key] for key in ("checkId", "stream", "snippet")}
+        identity = "diag-" + content_key(content)
+        evidence[identity] = {**content, "id": identity,
+                              "pointer": "check:" + item["checkId"] + ":" + item["stream"]}
+        covered.add(item["checkId"])
+    require(covered == set(sharing["checkIds"]), "incomplete evidence")
     return {"goal": sharing["goal"], "question": {"id": question_id, "text": sharing["questionText"]},
-            "revision": snapshot["head"], "caseIds": sorted(sharing["caseIds"]),
+            "revision": snapshot["head"], "caseIds": sorted(cases),
             "checks": sorted(sharing["checkIds"]),
             "evidence": [evidence[i] for i in sorted(evidence)]}
 
@@ -140,9 +178,10 @@ class Session:
 
     def __init__(self, ledger=None):
         if ledger is None:
-            ledger = {"initial": {"calls": 0, "packetBytes": 0, "inputTokens": 0,
+            ledger = {"version": 2, "initial": {"calls": 0, "packetBytes": 0, "inputTokens": 0,
                                   "outputTokens": 0, "retries": 0}, "attempts": []}
-        preflight.fields(ledger, ("initial", "attempts"))
+        preflight.fields(ledger, ("version", "initial", "attempts"))
+        require(type(ledger["version"]) is int and ledger["version"] == 2, "unsupported ledger")
         initial = ledger["initial"]
         preflight.fields(initial, ("calls", "packetBytes", "inputTokens", "outputTokens", "retries"))
         require(count(initial["calls"]) and all(metric(v) for v in initial.values())
@@ -157,7 +196,7 @@ class Session:
                     "invalid attempt")
             seen.add(attempt["id"])
             attempts.append({**attempt, "usage": usage(attempt["usage"])})
-        self._ledger = {"initial": dict(initial), "attempts": attempts}
+        self._ledger = {"version": 2, "initial": dict(initial), "attempts": attempts}
         self._lock = threading.Lock()
 
     def ledger(self):
@@ -259,7 +298,9 @@ class Session:
             return hold("evidence-unavailable")
         if len(raw) > sharing["maxPacketBytes"]:
             return hold("packet-limit")
-        identity = preflight.sha256(raw)
+        # A changed snippet, case alias, question ID or sharing limit cannot
+        # authorize another call for the same revision and question.
+        identity = content_key([snapshot["head"], " ".join(sharing["questionText"].split())])
         if any(a["id"] == identity for a in self._ledger["attempts"]):
             return hold("duplicate")
         if self.totals()["calls"] >= sharing["maxCalls"]:
