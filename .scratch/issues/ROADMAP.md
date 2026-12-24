@@ -1,5 +1,7 @@
 # Issue roadmap snapshot
 
+> **Historical snapshot.** The 44 rows below retain their historical decisions. The [eight upstream research records](ASSURANCE.md#upstream-capability-research) are also historical. Only [AH-6.1–6.11](ASSURANCE.md) form the current roadmap. No historical row is reactivated. Use the feature lifecycle in the current queue for approval, evidence retention and link updates.
+
 **Snapshot date:** 2026-12-07. Status, evidence and next actions were reconciled against frozen pin `030f5576d74015dfbf952b9951cb5282572e12c4` (upstream `main`, #62) by ticket 0.6 on 2026-12-09. The table below keeps the source roadmap's row order, priorities and dependencies. This is research and reconciliation, not implementation approval; no row authorizes a change to skills, scripts or docs.
 
 **Local references:** Links to files outside this package are labeled as local references. Those files are not included. Local evidence reference: evidence/0.2/architecture-map.md, evidence/0.3/run2/history.md, evidence/0.4/matrix.md, evidence/0.4/unresolved.md, evidence/0.5/assessment.md and evidence/0.6/matrix.md; files not included. In the table, "matrix row n" means row n of evidence/0.4/matrix.md, and U, D and G labels come from evidence/0.4/unresolved.md, evidence/0.5/assessment.md and evidence/0.4/failures.md. Records at the earlier pins `2dad0ad19a74eaa9e54a99343c69781c59f05875` and `5b96740e711a9b97fdc9c646db931f841c79fa15` are historical; unavailable at this pin.
