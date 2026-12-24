@@ -7,7 +7,7 @@ Review the behavioral proof and resolve native discovery results.
 
 ## Recreate
 
-- Branch `codex/assurance-6-6`, checkpoint `e1d2e3823057ffd6b5ec8996a9ebd51faddff808`.
+- Branch `codex/assurance-6-6`, checkpoint `61a87f3c0461cefd67c2a5eac157aa544f6252d2`.
 - Base `06f7ca81ecbc1abc9a761e1f4204ebc4ea264d33`. The pinned late-verdict
   fixture also needs historical revision `4bf5d42880bbe2ea2a85f14b20c8d2049af81069`.
 - Reference host uses Windows, Python 3.13.15, Git 2.55.0.windows.3,
@@ -24,7 +24,7 @@ revision.
 ```sh
 git clone --branch codex/assurance-6-6 https://github.com/oliebridgeman-lang/agent-harness.git agent-harness-6-6
 cd agent-harness-6-6
-git switch --detach e1d2e3823057ffd6b5ec8996a9ebd51faddff808
+git switch --detach 61a87f3c0461cefd67c2a5eac157aa544f6252d2
 git rev-parse HEAD
 git rev-parse --is-shallow-repository
 git cat-file -e 4bf5d42880bbe2ea2a85f14b20c8d2049af81069^{commit}
@@ -63,9 +63,11 @@ For full host evidence on the exact clean revision, follow
 Use a new receipt outside the checkout and record failures and skips separately.
 
 Verify the same pinned assertion fails for the expected reason on the base
-and passes on the fix. Verify feature mutation, adjacent cases, wrong failure,
-zero tests, missing tools, altered evidence and changed expectations. Check
-alternating attempts remain recorded as HOLD and required surfaces are exercised.
+and passes on the fix. Verify feature claims also fail on the base and mutant,
+with adjacent cases passing. Check that setup and teardown failures cannot prove
+the named test and CLI outputs and exit codes match the reviewed policy. Verify
+wrong failure, zero tests, missing tools, altered evidence and changed expectations.
+Check alternating attempts remain recorded as HOLD and required surfaces are exercised.
 Review the policy digest and source pins independently before trusting the proof.
 
 Close after all acceptance criteria pass, native discovery and its failures are
