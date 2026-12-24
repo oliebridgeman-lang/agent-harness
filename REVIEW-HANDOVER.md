@@ -2,14 +2,13 @@
 
 ## Current review status
 
-**24 December · Work resumed. Keep all topics separate.** The coordinator is collecting implementation and validation checkpoints for owner review. No real merges or model trials are authorised.
+**24 December · Independent review in progress.** Keep the implementations separate. No live merges or paid trials.
 
-- AH-6.5 starts at `69862c5`. Reproduce the interrupted fake-forge failure and complete the guarded publication tests.
-- AH-6.6 starts at `4db9a29`. Verify the new proof pins, acceptance integration and negative controls.
-- AH-6.8 starts at `0a29369`. Independently verify the preflight and disclosure corrections.
-- The earlier recovery, offline scoring and capability snapshots remain available below. The table records the initial handover. Check later branch commits and use the exact SHA associated with each result.
+- AH-6.5 at `69862c5` is under investigation against a disposable Git repository and fake forge. Reproduce the publication failure before deciding readiness.
+- AH-6.6 at `4db9a29` passed 11 focused Windows tests including Node acceptance. A new feature probe still passed when base and fixed behavior were identical. Require a discriminating base control and repeat the review.
+- AH-6.8 at `0a29369` passed 28 focused tests and the repository validator. Offline probes found unbound case IDs, empty evidence and a duplicate call after relabeling a diagnostic. Corrections and independent re-review are required.
 
-The objective is fewer purchased tokens per independently verified engineering outcome. Keep deterministic checks callable before agent invocation. Include delegated calls and retries. Treat missing measurements as unknown.
+Keep tests, routing and acceptance deterministic. Count all delegated calls and retries per independently verified outcome. Unknown cost remains unknown. Historical snapshots below are for reproduction only.
 
 ## Reproduce in a fresh checkout
 
